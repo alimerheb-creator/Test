@@ -27,6 +27,7 @@ var mobile := false
 var quality := 2
 var env: Environment
 var sun: DirectionalLight3D
+var blue: DirectionalLight3D  # the sky's cold light in the shade
 var mats := {}
 var sounds := {}
 var player: CharacterBody3D
@@ -296,27 +297,39 @@ func _make_environment() -> void:
 	sun.directional_shadow_max_distance = 130.0
 	sun.directional_shadow_blend_splits = true
 	add_child(sun)
+	# the cold blue light of the sky in the shade: from high up on the side away from the sun, with no shadows of its own
+	blue = DirectionalLight3D.new()
+	blue.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	blue.light_color = L["fill"]
+	blue.light_energy = L["fill_energy"]
+	blue.light_specular = 0.2
+	var back := sun.basis.z
+	blue.basis = Basis.looking_at(-Vector3(-back.x, 1.4, -back.z).normalized(), Vector3.UP)
+	add_child(blue)
 	if D.battle == "air":
 		# the light the land throws back up onto the jets (only they're on layer 2): from below and from the side away
 		# from the sun, so the shade under and beside a jet isn't black
 		var fill := DirectionalLight3D.new()
 		fill.light_cull_mask = 2
 		fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
-		fill.light_color = Color(0.78, 0.82, 0.86)
+		fill.light_color = Color(0.66, 0.74, 0.92)
 		fill.light_energy = 0.6
 		var s := sun.basis.z
 		fill.basis = Basis.looking_at(-Vector3(-s.x, -absf(s.y) * 0.8, -s.z).normalized(), Vector3.UP)
 		add_child(fill)
-	var sky_mat := PhysicalSkyMaterial.new()
-	sky_mat.turbidity = L["turbidity"]
-	sky_mat.mie_coefficient = L["mie"]
-	sky_mat.ground_color = L["ground"]
+	var sky_mat := ShaderMaterial.new()
+	sky_mat.shader = preload("res://shaders/golden_sky.gdshader")
+	sky_mat.set_shader_parameter("sun_tint", L["sun_color"])
+	sky_mat.set_shader_parameter("ground", L["ground"])
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_color = L["ambient"]
+	env.ambient_light_energy = L["ambient_energy"]
+	env.ambient_light_sky_contribution = 0.35
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_white = 6.0
@@ -341,7 +354,7 @@ func _make_environment() -> void:
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 1.8
 	env.sdfgi_use_occlusion = true
-	env.sdfgi_energy = 1.1
+	env.sdfgi_energy = 0.8
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -356,6 +369,10 @@ func set_quality(q: int) -> void:
 	env.ssil_enabled = fplus and quality >= 3
 	env.ssr_enabled = fplus and quality >= 3
 	env.glow_enabled = quality >= 1
+	# the bounced light (HIGH and up) takes the place of the blue ambient light, so the blue fill makes up for it; and the
+	# Compatibility renderer adds its lights up brighter
+	blue.light_energy = D.LOOK["fill_energy"] * (3.2 if env.sdfgi_enabled else 1.0)
+	sun.light_energy = D.LOOK["sun_energy"] * (0.5 if method == "gl_compatibility" else 1.0)
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality >= 1 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.light_angular_distance = 0.5 if quality >= 3 else 0.0
 	RenderingServer.directional_shadow_atlas_set_size(4096 if quality >= 2 else 2048, true)

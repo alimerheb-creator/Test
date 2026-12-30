@@ -53,14 +53,16 @@ static var PROPS := []
 ## bushes and rocks, whether it's sand (with green ground round an oasis at [x, z]), and whether its roads are paved.
 static var LAND := {"seed": 0, "hills": 1.0, "bumps": 1.0, "mountains": 1.0, "valley": 1.0, "trees": 1.0, "bushes": 1.0,
 	"rocks": 1.0, "desert": false, "oasis": []}
-## The light: the sun (its angles in degrees, colour and strength), the sky's haze, the fog and the exposure.
-static var LOOK := {"sun": Vector3(-23, -38, 0), "sun_color": Color(1.0, 0.85, 0.68), "sun_energy": 2.6, "turbidity": 5.0,
-	"mie": 0.005, "ground": Color(0.32, 0.27, 0.21), "fog": Color(0.74, 0.68, 0.6), "fog_density": 0.0016,
-	"vfog": Color(0.92, 0.86, 0.78), "exposure": 1.0}
+## The light: golden hour. The sun (its angles in degrees, colour and strength) is low and warm; `fill` is the cold blue
+## light of the sky in the shade (colour and strength) and `ambient` the sky's light from all round. Then the ground's
+## colour below the horizon, the fog and the exposure.
+static var LOOK := {"sun": Vector3(-15, -38, 0), "sun_color": Color(1.0, 0.63, 0.34), "sun_energy": 3.8,
+	"fill": Color(0.52, 0.67, 1.0), "fill_energy": 0.35, "ambient": Color(0.62, 0.73, 1.0), "ambient_energy": 0.75,
+	"ground": Color(0.3, 0.28, 0.29), "fog": Color(0.8, 0.7, 0.72), "fog_density": 0.0014,
+	"vfog": Color(1.0, 0.86, 0.72), "exposure": 1.0}
 
-## The maps to fight on: KARSA VALLEY (the data above), and from the web game's map mods DUST RIDGE (a desert under a
-## hard midday sun: the bazaar in the middle, walled compounds at the oasis and the outposts, dunes and rocky ridges) and
-## OLD TOWN (street fighting at dusk in a grid of city blocks: the rail yard, the cathedral, the city hall, the tram
+## The maps to fight on: KARSA VALLEY (the data above), and from the web game's map mods DUST RIDGE (a desert: the bazaar in the middle, walled compounds at the oasis and the outposts, dunes and rocky ridges) and
+## OLD TOWN (street fighting in a grid of city blocks: the rail yard, the cathedral, the city hall, the tram
 ## depot and the market hall; a few wagons and bits of cover moved off the tracks and out of the buildings).
 ## use_map(i) puts map i's data in place of the current map's; both share the headquarters and helicopter pads.
 static var map := 0
@@ -114,9 +116,10 @@ static var MAPS := [
 			["dome", -142.0, -122.0, false]],
 		"land": {"seed": 911, "hills": 1.7, "bumps": 0.55, "mountains": 1.3, "valley": 0.4, "trees": 0.06, "bushes": 0.35,
 			"rocks": 1.9, "desert": true, "oasis": [-125.0, 95.0]},
-		"look": {"sun": Vector3(-58, -38, 0), "sun_color": Color(1.0, 0.945, 0.84), "sun_energy": 2.6, "turbidity": 3.0,
-			"mie": 0.004, "ground": Color(0.6, 0.5, 0.36), "fog": Color(0.86, 0.78, 0.64), "fog_density": 0.0012,
-			"sky_fog": 0.08, "vfog": Color(0.96, 0.9, 0.78), "exposure": 0.95}},
+		"look": {"sun": Vector3(-17, -38, 0), "sun_color": Color(1.0, 0.66, 0.37), "sun_energy": 3.5,
+			"fill": Color(0.52, 0.67, 1.0), "fill_energy": 0.35, "ambient": Color(0.62, 0.73, 1.0), "ambient_energy": 0.7,
+			"ground": Color(0.5, 0.42, 0.36), "fog": Color(0.88, 0.72, 0.62), "fog_density": 0.0012,
+			"sky_fog": 0.08, "vfog": Color(1.0, 0.86, 0.72), "exposure": 0.92}},
 	{"name": "OLD TOWN",
 		"flags": [
 			{"id": "A", "name": "RAIL YARD", "x": -120.0, "z": 120.0, "radius": 14.0, "flat": 48.0},
@@ -185,25 +188,26 @@ static var MAPS := [
 			["track", -130.0, 126.0, false, 60.0], ["track", -131.5, 138.0, false, 61.0]],
 		"land": {"seed": 77, "hills": 0.3, "bumps": 0.25, "mountains": 1.0, "valley": 0.0, "trees": 0.25, "bushes": 0.3,
 			"rocks": 0.1, "desert": false, "oasis": [], "paved": true},
-		"look": {"sun": Vector3(-17, -38, 0), "sun_color": Color(1.0, 0.79, 0.56), "sun_energy": 2.5, "turbidity": 6.0,
-			"mie": 0.006, "ground": Color(0.34, 0.27, 0.2), "fog": Color(0.8, 0.68, 0.56), "fog_density": 0.0013,
-			"vfog": Color(0.96, 0.84, 0.7), "exposure": 1.12}},
+		"look": {"sun": Vector3(-13, -38, 0), "sun_color": Color(1.0, 0.61, 0.32), "sun_energy": 3.8,
+			"fill": Color(0.52, 0.67, 1.0), "fill_energy": 0.4, "ambient": Color(0.62, 0.73, 1.0), "ambient_energy": 0.85,
+			"ground": Color(0.32, 0.28, 0.27), "fog": Color(0.82, 0.68, 0.68), "fog_density": 0.0013,
+			"vfog": Color(1.0, 0.86, 0.72), "exposure": 1.08}},
 ]
 
 ## The kind of battle: "infantry" (Conquest on MAPS) or "air" (Aviation: jets over AIR_MAPS).
 static var battle := "infantry"
 ## AVIATION, after the web game's Aviation mod: an air war over a map about 3 km across (mountains round the edge),
-## with an airbase at each end (BASES: Vanguard's, Onyx's). HIGHLANDS: green valleys, pine woods, crags and snowy tops
-## under a high afternoon sun.
+## with an airbase at each end (BASES: Vanguard's, Onyx's). HIGHLANDS: green valleys, pine woods, crags and snowy tops.
 static var air_map := 0
 static var BASES := []
 static var AIR_MAPS := [
 	{"name": "HIGHLANDS", "bases": [[0.0, 1250.0], [0.0, -1250.0]],
 		"land": {"seed": 5, "hills": 1.0, "bumps": 1.0, "mountains": 1.0, "valley": 1.0, "trees": 1.0, "bushes": 0.0,
 			"rocks": 0.0, "desert": false, "oasis": []},
-		"look": {"sun": Vector3(-42, -35, 0), "sun_color": Color(1.0, 0.93, 0.82), "sun_energy": 2.4, "turbidity": 3.5,
-			"mie": 0.004, "ground": Color(0.3, 0.33, 0.25), "fog": Color(0.7, 0.78, 0.88), "fog_density": 0.0002,
-			"vfog": Color(0.9, 0.93, 0.97), "exposure": 1.0, "sky_fog": 0.1}},
+		"look": {"sun": Vector3(-16, -35, 0), "sun_color": Color(1.0, 0.67, 0.4), "sun_energy": 3.5,
+			"fill": Color(0.52, 0.67, 1.0), "fill_energy": 0.35, "ambient": Color(0.62, 0.73, 1.0), "ambient_energy": 0.7,
+			"ground": Color(0.36, 0.38, 0.4), "fog": Color(0.78, 0.72, 0.8), "fog_density": 0.0002,
+			"sky_fog": 0.1, "vfog": Color(1.0, 0.86, 0.72), "exposure": 1.0}},
 ]
 ## Air Superiority's rules: tickets a side for each jet in it (a jet lost costs one), seconds before a lost jet is
 ## back, the height it comes back at, and how far out the map's fighting goes (bots turn back beyond it).
