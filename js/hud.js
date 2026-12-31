@@ -41,6 +41,11 @@ export class HUD {
       scope: $('scope'), vignette: $('vignette'), suppress: $('suppress'), squadName: $('squad-name'),
       ctxBtn: $('t-context'), ctxLabel: $('t-context-label'), giveUp: $('btn-giveup'),
     };
+    // the side buttons' own names, kept before anything renames them (vehicles and aircraft put their own on, and
+    // these come back when you get out)
+    // (the MISSILE button is the launchers' own, see launchers.js)
+    this.touchBtns = [...document.querySelectorAll('#touch .t-buttons [data-act]')].filter((b) => b.dataset.act !== 'missile');
+    for (const b of this.touchBtns) b.dataset.label0 = b.innerHTML;
     this.vibeT = 0;
     const giveUp = (e) => {
       e.preventDefault();
@@ -378,12 +383,12 @@ export class HUD {
   // ------------------------------------------------------------ per-frame
   // the touch buttons' names for where you are (null: their own names); a name of null hides that button
   applyTouchLabels(labels) {
-    if (!this.touchBtns) this.touchBtns = [...document.querySelectorAll('#touch .t-buttons [data-act]')];
     for (const b of this.touchBtns) {
-      if (b.dataset.name === undefined) b.dataset.name = b.textContent;
       const l = labels && b.dataset.act in labels ? labels[b.dataset.act] : undefined;
       b.hidden = l === null;
-      b.textContent = l == null ? b.dataset.name : l;
+      if (l != null) { b.dataset.named = '1'; b.textContent = l; }
+      // (only what was renamed here: the aircraft put their own names on, and put them on again if this undoes them)
+      else if (b.dataset.named) { delete b.dataset.named; delete b.dataset.airKey; b.innerHTML = b.dataset.label0; }
     }
   }
 
@@ -461,7 +466,7 @@ export class HUD {
         this.el.wmag.classList.toggle('low', P.gadgetAmmo === 0);
       }
       const gd = P.gadget.recharge && P.gadgetCd > 0 ? `${P.gadget.name} ${Math.ceil(P.gadgetCd)}s` : `${P.gadget.name} ×${P.gadgetAmmo}`;
-      this._set('gd', this.el.gadget, `[3] ${gd}`);
+      this._set('gd', this.el.gadget, `[${P.gadget.guided ? 4 : 3}] ${gd}`);
       this._set('nd', this.el.nades, `[G] ${this.nadeName || 'FRAG'} ×${P.grenades}`);
     }
     const hpMax = RULES.playerHealth;
@@ -562,7 +567,10 @@ export class HUD {
     }
 
     const scoped = P.state === 'alive' && !P.vehicle && P.slot === 0 && P.gun.def.scope && P.adsT > 0.85;
-    this.el.scope.hidden = !scoped;
+    // (the Kornet's sight; the Stinger's is an open frame, so you can follow something fast)
+    const lens = P.adsT > 0.85 && g.launchers.held?.id === 'kornet';
+    this.el.scope.hidden = !scoped && !lens;
+    if (this.last.lens !== lens) { this.last.lens = lens; this.el.scope.classList.toggle('lens', lens); }
 
     // the minimap redraws 20 times a second (a big rotated, scaled map image is costly to draw every frame)
     this._miniT = (this._miniT || 0) - dt;
@@ -1006,7 +1014,8 @@ export class HUD {
           ctx.fillStyle = 'rgba(255,48,32,0.95)';
           ctx.beginPath(); ctx.arc(cx, cy, 1.8 * dpr, 0, Math.PI * 2); ctx.fill();
         }
-      } else if (P.slot === 2) {
+      } else if (P.slot === 2 && P.gadget.guided) g.launchers.draw(ctx, cx, cy, dpr, H, this);
+      else if (P.slot === 2) {
         ctx.strokeStyle = 'rgba(232,234,227,0.85)';
         ctx.lineWidth = 1.5 * dpr;
         ctx.beginPath(); ctx.arc(cx, cy, 10 * dpr, 0, Math.PI * 2); ctx.stroke();

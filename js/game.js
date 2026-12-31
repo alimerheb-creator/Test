@@ -17,6 +17,7 @@ import { Soldier, clearSoldierModelCache, setSoldierRim, soldierLod } from './so
 import { BotBrain } from './ai.js';
 import { Tank } from './vehicles.js';
 import { CarDrop } from './cars.js';
+import { Launchers } from './launchers.js';
 import { PlayerController } from './player.js';
 import { Conquest } from './conquest.js';
 import { HUD } from './hud.js';
@@ -110,6 +111,7 @@ export class Game extends Emitter {
     this.mode = new Conquest(this);
     this.vehicles = [new Tank(this, 0, 0), new Tank(this, 0, 1), new Tank(this, 1, 0), new Tank(this, 1, 1)];
     this.cars = new CarDrop(this);
+    this.launchers = new Launchers(this);
     this.playerCtl = new PlayerController(this);
     this.hud = new HUD(this);
     this.ui = new UI(this);
@@ -308,6 +310,7 @@ export class Game extends Emitter {
     this.towers.reset();
     this.world.reset();
     this.cars.clear();
+    this.launchers.clear();
     this.weather.clear();
     this.weather.pick();
     this.mode.reset(RULES.startTickets > 0 ? RULES.startTickets : st.tickets);
@@ -369,6 +372,7 @@ export class Game extends Emitter {
     P.setClass(classId);
     const sp = this.mode.spawnPos(point, P.team);
     P.spawn(sp.x, sp.y, sp.z, sp.yaw);
+    this.launchers.equip(P);
     this.playerCtl.attach(P);
     this.input.resetToggles();
     this.state = 'playing';
@@ -489,6 +493,7 @@ export class Game extends Emitter {
       soldierLod.end();
       for (let i = this.vehicles.length - 1; i >= 0; i--) this.vehicles[i].update(dt);
       this.cars.update(dt);
+      this.launchers.update(dt);
       this.combat.update(dt);
       this.mode.update(dt);
       this.buildings.update(dt);

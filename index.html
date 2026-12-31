@@ -102,6 +102,7 @@
     <button data-act="crouch">CROUCH</button>
     <button data-act="fire" class="t-fire">FIRE</button>
     <button data-act="ads" class="t-ads">AIM</button>
+    <button data-act="missile" hidden>MISSILE</button>
   </div>
   <button id="t-context" data-act="use" hidden><span id="t-context-label">USE</span></button>
   <button id="touch-pause" aria-label="Pause">II</button>
@@ -180,6 +181,7 @@
       <dt><kbd>LMB</kbd> <kbd>RMB</kbd></dt><dd>Fire · aim down sights</dd>
       <dt><kbd>R</kbd></dt><dd>Reload</dd>
       <dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>Primary · sidearm · gadget</dd>
+      <dt><kbd>4</kbd></dt><dd>Missile launcher · again: the other one</dd>
       <dt><kbd>G</kbd></dt><dd>Frag grenade</dd>
       <dt><kbd>V</kbd></dt><dd>Knife (from behind: takedown)</dd>
       <dt><kbd>Q</kbd></dt><dd>Spot enemy</dd>
@@ -235,7 +237,10 @@
     <div id="dp-classes"></div>
     <div class="dp-map-wrap"><canvas id="dp-map"></canvas></div>
     <div class="dp-side">
+      <div class="dp-picks">
       <div id="dp-team"><h3>YOUR SIDE</h3><div class="dp-team-row"><button id="dp-team-0" class="btn">VANGUARD</button><button id="dp-team-1" class="btn">ONYX</button></div></div>
+      <div id="dp-launcher"><h3>MISSILE LAUNCHER</h3><div class="dp-team-row"><button data-kit="stinger" class="btn">STINGER</button><button data-kit="kornet" class="btn">KORNET</button><button data-kit="both" class="btn">BOTH</button></div><p class="dp-note" id="dp-launcher-note"></p></div>
+      </div>
       <h3>SPAWN POINT</h3>
       <div id="dp-spawns"></div>
       <button id="btn-deploy" class="btn primary">DEPLOY</button>

@@ -589,6 +589,72 @@ function rpg7(ctx) {
   };
 }
 
+// ---------------------------------------------------------------- the FIM-92 Stinger: the long launch tube with its
+// end rings and front window, the gripstock under it with the battery coolant unit standing in front of the grip, the
+// sight frame on the left and the folded antenna on the right
+function stinger(ctx) {
+  const { M, add } = ctx;
+  add(lathe([[36, -620], [36, 790]], { seg: 28 }), M.od);
+  add(lathe([[30, -632], [42, -632], [42, -600], [37, -596]], { seg: 28 }), M.dark);
+  add(lathe([[37, 742], [42, 746], [42, 800], [35, 804], [35, 798], [0, 798]], { seg: 28 }), M.dark);
+  add(lathe([[0, 799], [34, 799]], { seg: 24 }), M.optic);
+  add(lathe([[0, -626], [31, -626]], { seg: 20 }), M.dark);
+  for (const u of [-420, -210, 330, 540]) add(lathe([[38, u - 7], [38, u + 7]], { seg: 28 }), M.metal);
+  add(block(120, 8, 73, 420, 0), M.tan);
+  // the gripstock: its body along the tube, the pistol grip, the guard and trigger, the coolant unit
+  add(slab([[-70, -30], [270, -30], [270, -62, 8], [232, -76, 8], [-52, -76, 8], [-70, -58, 6]], 58, { R: 3, b: 5, bs: 3 }), M.poly);
+  add(slab([[-12, -70], [-18, -90, 6], [-30, -168, 6], [-68, -168, 6], [-54, -90], [-48, -70]], 33, { R: 3, b: 5, bs: 3 }), M.poly);
+  add(slab([[48, -72], [48, -104, 6], [36, -112, 6], [-16, -112, 4], [-20, -98], [-20, -72]], 9, { R: 2, b: 1, holes: [[[41, -76], [40, -100, 4], [32, -105, 4], [-10, -105, 3], [-12, -80]]] }), M.metal);
+  add(slab([[14, -74], [17, -88, 3], [14, -99, 3], [10, -100], [11, -90, 2], [8, -76]], 6, { R: 0.5, b: 0.5 }), M.dark);
+  add(post(23, 74, 108, -148, 0, 20), M.od);
+  add(post(15, 14, 108, -161, 0, 16), M.metal);
+  // the sight: the arm up from the gripstock, the rear ring and the front frame
+  add(slab([[-40, -40], [120, -40], [120, 52, 4], [96, 52, 4], [84, -10, 6], [-6, -10, 6], [-18, 40, 4], [-40, 40, 4]], 7, { x: -45, R: 3, b: 1.5 }), M.metal);
+  add(slab([[-52, 34], [132, 34], [132, 46, 2], [-52, 46, 2]], 12, { x: -48, R: 2, b: 1.5 }), M.poly);
+  add(tube([[-66, 44], [-30, 44], [-30, 84, 6], [-66, 84, 6]], -46, -38, { R: 5, holes: [[[-60, 50], [-36, 50], [-36, 78], [-60, 78]]] }), M.poly);
+  add(tube([[-74, 44], [-22, 44], [-22, 96, 6], [-74, 96, 6]], 122, 130, { R: 5, holes: [[[-69, 49], [-27, 49], [-27, 91], [-69, 91]]] }), M.poly);
+  // the antenna, folded flat along the tube
+  add(slab([[190, -28], [392, -28], [392, 40], [190, 40]], 5, { x: 45, R: 3, b: 1 }), M.poly);
+  for (let u = 204; u < 384; u += 22) add(block(5, 58, 9, u, 6, 45), M.dark);
+  return {
+    sightY: Y0 + 66 * S, muzzleY: Y0, muzzleZ: -806 * S, gripZ: 0.05, foreZ: -205 * S, foreY: -0.075,
+    offset: new THREE.Vector3(0.1, -0.02, -0.22), adsZ: -0.4,
+  };
+}
+
+// ---------------------------------------------------------------- the 9M133 Kornet's launch tube, fired from the
+// shoulder: the fat ribbed tube with its capped ends, the sight with its big lens and the laser's small one on the
+// left, the grip under the balance point and the shoulder pad
+function kornet(ctx) {
+  const { M, add } = ctx, v = 40;
+  add(lathe([[68, -560], [68, 560]], { v, seg: 32 }), M.od);
+  add(lathe([[52, -590], [77, -590], [77, -540], [71, -528, true], [68, -520]], { v, seg: 32 }), M.dark);
+  add(lathe([[68, 520], [71, 528, true], [77, 540], [77, 594], [70, 602], [64, 602], [64, 584], [0, 584]], { v, seg: 32 }), M.dark);
+  add(lathe([[0, -582], [54, -582]], { v, seg: 24 }), M.dark);
+  for (const u of [-400, -240, 240, 400]) add(lathe([[71.5, u - 9], [71.5, u + 9]], { v, seg: 32 }), M.metal);
+  add(block(90, 6, 50, 320, v + 70), M.tan);
+  // the carrying handle on top
+  add(slab([[-190, 114], [-170, 114], [-164, 146, 6], [-60, 146, 6], [-54, 114], [-34, 114], [-44, 162, 10], [-180, 162, 10]], 16, { R: 3, b: 3 }), M.poly);
+  // the grip, its guard and trigger, the shoulder pad
+  add(slab([[-90, -24], [150, -24], [150, -46, 6], [-90, -46, 6]], 46, { R: 3, b: 4 }), M.metal);
+  add(slab([[-12, -40], [-18, -64, 6], [-28, -140, 6], [-66, -140, 6], [-52, -64], [-46, -40]], 32, { R: 3, b: 4, bs: 3 }), M.poly);
+  add(slab([[44, -42], [44, -74, 6], [32, -82, 6], [-14, -82, 4], [-18, -68], [-18, -42]], 9, { R: 2, b: 1, holes: [[[37, -46], [36, -70, 4], [28, -75, 4], [-8, -75, 3], [-10, -50]]] }), M.metal);
+  add(slab([[14, -44], [17, -58, 3], [14, -69, 3], [10, -70], [11, -60, 2], [8, -46]], 6, { R: 0.5, b: 0.5 }), M.dark);
+  add(slab([[-300, -26], [-180, -26], [-176, -44, 6], [-300, -60, 8]], 70, { R: 4, b: 5 }), M.rubber);
+  // the sight box on the left: the day lens, the laser under it, the eyepiece, its bracket
+  add(block(120, 26, 40, 40, 30, -88), M.metal);
+  add(block(210, 128, 84, 40, 66, -134, { R: 8, b: 6 }), M.od);
+  add(lathe([[27, 140], [31, 144], [31, 168], [28, 168], [28, 158], [0, 158]], { x: -134, v: 88, seg: 24 }), M.dark);
+  add(lathe([[0, 159], [27, 159]], { x: -134, v: 88, seg: 24 }), M.optic);
+  add(lathe([[14, 140], [15, 154], [12, 154], [12, 149], [0, 149]], { x: -134, v: 32, seg: 18 }), M.dark);
+  add(lathe([[0, 150], [11, 150]], { x: -134, v: 32, seg: 14 }), M.dot);
+  add(lathe([[24, -112], [27, -102, true], [22, -84], [20, -62]], { x: -134, v: 80, seg: 22 }), M.rubber);
+  return {
+    sightY: Y0 + 80 * S, muzzleY: Y0 + v * S, muzzleZ: -604 * S, gripZ: 0.05, foreZ: -150 * S, foreY: -0.05,
+    offset: new THREE.Vector3(0.16, -0.07, -0.16), adsZ: -0.4,
+  };
+}
+
 // ---------------------------------------------------------------- the 40 mm launcher: the carbine with an M203 under
 // its handguard (the left hand on the launcher's barrel, its trigger just ahead of the magazine)
 function launcher(ctx) {
@@ -606,7 +672,7 @@ function launcher(ctx) {
   return { ...a, muzzleY: Y0 + lv * S, muzzleZ: -434 * S, foreZ: -300 * S, foreY: -0.089, charge: null, eject: null };
 }
 
-const BUILDERS = { ar: carbine, smg: pdw, lmg: saw, sniper: awm, pistol: glock, shotgun: pump, rpg: rpg7, ugl: launcher };
+const BUILDERS = { ar: carbine, smg: pdw, lmg: saw, sniper: awm, pistol: glock, shotgun: pump, rpg: rpg7, ugl: launcher, stinger, kornet };
 
 // ctx: { g, parts, M, part } (the viewmodel group, its moving parts, the materials and the part maker)
 export function gunModel(kind, ctx) {

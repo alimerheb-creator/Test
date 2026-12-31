@@ -38,6 +38,8 @@ function vmMats() {
   VM_MATS.poly = gunMaterial(0x2c2e31, 0.05, 0.7);
   VM_MATS.tan = new THREE.MeshStandardMaterial({ color: 0x8a7a5c, roughness: 0.8 });
   VM_MATS.olive = new THREE.MeshStandardMaterial({ color: 0x55603f, roughness: 0.8 });
+  // the launchers' olive drab tubes
+  VM_MATS.od = gunMaterial(0x3d4333, 0.05, 0.72);
   // flat dark earth polymer: the furniture of the rifles
   VM_MATS.fde = gunMaterial(0x7b6a4f, 0.05, 0.62);
   // coyote tactical gloves with dark cuffs and palms; camouflage sleeves (a mod's plain uniform colour replaces it)
@@ -546,14 +548,15 @@ export class PlayerController {
     // weapon selection
     if (inp.pressed('weapon1')) this.switchTo(0);
     if (inp.pressed('weapon2')) this.switchTo(1);
-    if (inp.pressed('gadget')) this.switchTo(2);
+    if (inp.pressed('gadget')) { g.launchers.stow(); this.switchTo(2); }
+    if (inp.pressed('missile')) g.launchers.take();
     const wh = inp.wheel();
     if (wh !== 0) this.switchTo((s.slot + (wh > 0 ? 1 : 2)) % 3);
     if (this.gadgetBackT > 0) { this.gadgetBackT -= dt; if (this.gadgetBackT <= 0) this.switchTo(0); }
 
     // ADS & sprint
     const gun = s.gun;
-    const canAds = s.slot < 2 || s.gadget.id === 'rpg' || s.gadget.id === 'ugl';
+    const canAds = s.slot < 2 || s.gadget.id === 'rpg' || s.gadget.id === 'ugl' || !!s.gadget.guided;
     const wantAds = inp.down('ads') && canAds && s.slideT <= 0;
     const wantSprint = inp.down('sprint') && mv.y > 0.5 && !wantAds && s.stance !== 2 && s.slideT <= 0 && !inp.down('fire') && !this.winded;
     if (wantSprint && s.stance === 1) s.setStance(0);
@@ -622,7 +625,7 @@ export class PlayerController {
       if (this.breathT <= 0) { this.breathIn = !this.breathIn; this.breathT = lerp(0.85, 0.42, tired); g.audio.breath(tired, this.breathIn); }
     }
     // the sights move with your breathing (more with a scope, less crouched or prone, not while holding your breath)
-    const scope = s.slot < 2 && s.gun.def.scope ? 2.2 : 1;
+    const scope = s.slot < 2 && s.gun.def.scope ? 2.2 : s.slot === 2 ? 0.5 : 1;
     const amp = s.adsT * (holding ? 0.08 : 1) * (0.0012 + tired * 0.006) * scope * (s.stance === 2 ? 0.35 : s.stance === 1 ? 0.7 : 1);
     const now = g.time, rate = 1 + tired * 1.4;
     const ox = Math.sin(now * 0.9 * rate) * amp * 0.7 + Math.sin(now * 0.37) * amp * 0.3;
@@ -678,10 +681,11 @@ export class PlayerController {
         if (s.gadgetCd > 0) return;
         if (g.combat.useGadget(s, dir)) {
           this.kick = 1.6;
-          if (s.gadget.id === 'rpg') { g.effects.addShake(0.25); s.pitch += 0.02; }
+          if (s.gadget.id === 'rpg' || s.gadget.guided) g.effects.addShake(0.25);
+          if (s.gadget.id === 'rpg') s.pitch += 0.02;
           if (s.gadget.id === 'ugl') s.pitch += 0.03;
           if (s.gadget.id === 'crate') this.gadgetBackT = 0.5;
-          if (s.gadget.id !== 'c4' && s.gadgetAmmo <= 0) this.gadgetBackT = 0.8;
+          if (s.gadget.id !== 'c4' && !s.gadget.guided && s.gadgetAmmo <= 0) this.gadgetBackT = 0.8;
         }
       }
       return;
@@ -884,7 +888,7 @@ export class PlayerController {
   // A spent case from the ejection port (where it is on each built-in gun; modded guns: beside the bolt)
   _eject() {
     const vm = this.vm;
-    if (!vm || !this.cases || vm.kind === 'rpg' || vm.kind === 'ugl' || vm.kind === 'sniper' || vm.kind === 'crate' || vm.kind === 'c4') return;
+    if (!vm || !this.cases || vm.kind === 'rpg' || vm.kind === 'stinger' || vm.kind === 'kornet' || vm.kind === 'ugl' || vm.kind === 'sniper' || vm.kind === 'crate' || vm.kind === 'c4') return;
     const PORT = { ar: [0.03, 0.008, -0.02], smg: [0.028, 0.01, -0.07], lmg: [0.04, 0.0, -0.06], pistol: [0.016, 0.03, -0.06], shotgun: [0.03, 0.006, -0.02] };
     const p = vm.eject || PORT[vm.kind] || (vm.parts.bolt ? [vm.parts.bolt.position.x + 0.03, vm.parts.bolt.position.y, vm.parts.bolt.position.z] : [0.03, 0.01, -0.03]);
     const c = this.cases[this.caseN++ % this.cases.length], u = c.userData;
@@ -1111,7 +1115,7 @@ export class PlayerController {
   _updateVM(dt, speed, bobX, bobY) {
     const s = this.s, g = this.game, vm = this.vm;
     this._setVM();
-    const scoped = s.slot === 0 && s.gun.def.scope && s.adsT > 0.85;
+    const scoped = s.adsT > 0.85 && (s.slot === 0 ? s.gun.def.scope : s.slot === 2 && s.gadget.guided);
     this.vmRoot.visible = !scoped;
     const target = this.sprintBlend;
     this.sprintBlend += ((s.sprinting ? 1 : 0) - this.sprintBlend) * Math.min(1, dt * 10);
@@ -1145,7 +1149,7 @@ export class PlayerController {
     r.z += rb * VP[0]; r.x += rb * VP[1]; r.y += rb * VP[2];
     p.x += rb * VP[3]; p.y += rb * VP[4]; p.z += rb * VP[5];
     placeForearm(this.vm);
-    if (s.slot === 2 && s.gadgetCd > 0 && (s.gadget.id === 'rpg' || s.gadget.id === 'ugl')) {
+    if (s.slot === 2 && s.gadgetCd > 0 && (s.gadget.id === 'rpg' || s.gadget.id === 'ugl' || s.gadget.guided)) {
       const t = s.gadgetCd / s.gadget.reload;
       const dip = Math.sin(t * Math.PI);
       r.x -= dip * 0.5; p.y -= dip * 0.1;

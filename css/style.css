@@ -66,6 +66,7 @@ kbd {
   background: radial-gradient(circle at center, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) min(38vh, 38vw), #000 calc(min(38vh, 38vw) + 2px));
 }
 #scope .scope-h, #scope .scope-v { position: absolute; background: rgba(0, 0, 0, 0.9); }
+#scope.lens .scope-h, #scope.lens .scope-v { display: none; }
 #scope .scope-h { left: 0; right: 0; top: 50%; height: 2px; transform: translateY(-1px); }
 #scope .scope-v { top: 0; bottom: 0; left: 50%; width: 2px; transform: translateX(-1px); }
 #scope .scope-h::after {
@@ -308,7 +309,7 @@ body.in-menu #touch { display: none; }
     "score map prone spot knife"
     "w1 w2 g3 rel nade"
     "sprint jump crouch fire fire"
-    ". ads ads fire fire";
+    "msl ads ads fire fire";
   pointer-events: none;
 }
 .t-buttons button, #touch-pause {
@@ -333,6 +334,9 @@ body.in-menu #touch { display: none; }
 .t-buttons [data-act=crouch] { grid-area: crouch; }
 .t-buttons .t-fire { grid-area: fire; border-radius: 50%; background: rgba(255, 75, 58, 0.38); font-size: calc(0.85rem * var(--ts, 1)); }
 .t-buttons .t-ads { grid-area: ads; }
+.t-buttons [data-act=missile] { grid-area: msl; line-height: 1.12; letter-spacing: 0.02em; }
+.t-buttons [data-act=missile] small { display: block; margin-top: 2px; font-size: 0.8em; font-weight: 600; opacity: 0.75; }
+.t-buttons [data-act=missile].sel { border-color: var(--signal); background: rgba(242, 179, 61, 0.28); }
 /* Context action: revive (hold, with progress ring), enter/exit tank, detonate */
 #t-context {
   --p: 0;
@@ -466,6 +470,8 @@ input[type=range] { width: 100%; accent-color: var(--signal); }
 .dp-side h3 { margin: 0; font-size: 0.7rem; letter-spacing: 0.24em; color: var(--muted); }
 .dp-team-row { display: flex; gap: 6px; margin: 6px 0 4px; }
 .dp-team-row .btn { flex: 1; padding: 7px 6px; font-size: 0.72rem; letter-spacing: 0.14em; }
+.dp-picks { display: flex; flex-direction: column; gap: 8px; }
+.dp-note { margin: 0 0 4px; font-size: 0.74rem; line-height: 1.35; color: var(--muted); min-height: 2.7em; }
 .dp-team-row .btn.on { border-color: var(--friend); color: var(--friend); background: rgba(63, 169, 245, 0.14); }
 #dp-spawns { display: flex; flex-direction: column; gap: 5px; overflow: auto; flex: 1; min-height: 60px; }
 .spawn-btn {
@@ -559,7 +565,11 @@ input[type=range] { width: 100%; accent-color: var(--signal); }
   .mm-col .settings { order: 5; }
   #btn-play { font-size: 1rem; padding: 12px 30px; }
   .mm-buttons .btn { padding-top: 10px; padding-bottom: 10px; }
-  .cc-blurb { display: none; }
+  .cc-blurb, .dp-note { display: none; }
+  .dp-picks { flex-direction: row; gap: 12px; }
+  #dp-team { flex: 2; } #dp-launcher { flex: 3; }
+  .dp-picks .btn { font-size: 0.62rem; letter-spacing: 0.06em; padding: 7px 2px; }
+  .dp-side { gap: 5px; }
   #menu-deploy { gap: 8px; }
   .dp-head h2 { font-size: 1.6rem; }
   #dp-map { width: min(100%, 60vh); }

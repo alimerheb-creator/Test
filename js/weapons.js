@@ -429,6 +429,11 @@ export class Combat {
     if (!gd || s.gadgetAmmo <= 0 || s.gadgetCd > 0) return false;
     const eye = s.eye(_eye);
     const g = this.game;
+    if (gd.guided) {
+      if (!g.launchers.fire(s, dir)) return false;
+      if (!RULES.infiniteAmmo) s.gadgetAmmo--;
+      return true;
+    }
     if (gd.id === 'ugl') {
       this.launch('ugl', s, eye.clone().addScaledVector(dir, 0.7), dir);
       s.gadgetCd = gd.reload;
@@ -653,6 +658,7 @@ export class Combat {
       if (p.ticks % 5 === 0) {
         if (s.grenades < s.cls.grenades) { s.grenades++; did = true; }
         if (s.gadgetAmmo < s.gadget.ammo && !s.gadget.recharge) { s.gadgetAmmo++; did = true; }
+        if (g.launchers.resupply(s)) did = true;
       }
       if (did && s !== p.owner) helped++;
     }

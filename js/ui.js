@@ -135,6 +135,19 @@ export class UI {
         g.hud.toast(`YOU FIGHT FOR ${TEAMS[t].name}`);
       });
     }
+    // the missile launcher you take with you, next to the class's own gadget
+    const KIT_NOTES = {
+      stinger: 'Heat-seeking, against planes and helicopters. 4 missiles.',
+      kornet: 'Laser-guided, against tanks. It flies where you aim. 4 missiles.',
+      both: 'STINGER for aircraft and KORNET for tanks. 2 missiles each.',
+    };
+    const kits = [...document.querySelectorAll('#dp-launcher [data-kit]')];
+    const showKit = () => {
+      for (const b of kits) b.classList.toggle('on', b.dataset.kit === g.settings.launcher);
+      $('dp-launcher-note').textContent = KIT_NOTES[g.settings.launcher] || '';
+    };
+    for (const b of kits) b.addEventListener('click', () => { g.settings.launcher = b.dataset.kit; saveSettings(g.settings); g.audio.click(); showKit(); });
+    showKit();
     const canvas = $('dp-map');
     canvas.addEventListener('click', (e) => {
       const r = canvas.getBoundingClientRect();

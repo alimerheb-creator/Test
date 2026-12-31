@@ -165,12 +165,16 @@ export const GADGETS = {
   rpg: { id: 'rpg', name: 'RPG-7V', ammo: 5, reload: 2.8, projectile: 'rocket', model: 'rpg', adsFov: 40 },
   crate: { id: 'crate', name: 'SUPPLY CRATE', ammo: 1, recharge: 25, projectile: 'crate', model: 'crate', adsFov: 60 },
   c4: { id: 'c4', name: 'C-4 CHARGES', ammo: 3, reload: 0.6, projectile: 'c4', model: 'c4', adsFov: 60 },
+  // the missile launchers carried next to the class's gadget (launchers.js; its rounds are set there)
+  stinger: { id: 'stinger', name: 'FIM-92 STINGER', short: 'STINGER', ammo: 4, reload: 4, projectile: 'rocket', model: 'stinger', adsFov: 36, guided: true },
+  kornet: { id: 'kornet', name: '9M133 KORNET', short: 'KORNET', ammo: 4, reload: 4, projectile: 'kornet', model: 'kornet', adsFov: 22, guided: true },
 };
 
 export const PROJECTILES = {
   grenade: { name: 'FRAG GRENADE', speed: 18, gravity: 20, fuse: 2.4, bounce: 0.35, radius: 7.5, dmg: 125, structural: 70, veh: 60 },
   ugl: { name: '40MM LAUNCHER', speed: 62, gravity: 12, radius: 4.8, dmg: 105, structural: 110, veh: 90, direct: 120 },
   rocket: { name: 'RPG-7V', speed: 72, gravity: 3, radius: 4.8, dmg: 110, structural: 230, veh: 300, direct: 220, trail: true },
+  kornet: { name: '9M133 KORNET', behavior: 'rocket', speed: 125, gravity: 0, radius: 4.6, dmg: 110, structural: 240, veh: 560, direct: 260, trail: true },
   shell: { name: 'TANK CANNON', speed: 190, gravity: 4, radius: 5.8, dmg: 150, structural: 330, veh: 340, direct: 300 },
   c4: { name: 'C-4', speed: 11, gravity: 20, radius: 7.5, dmg: 220, structural: 480, veh: 700, sticky: true },
   crate: { name: 'SUPPLY CRATE', speed: 9, gravity: 20, bounce: 0.2 },
@@ -213,6 +217,7 @@ export const DEFAULT_SETTINGS = {
   botsPerTeam: 12,
   side: 0,               // the side you play on: 0 or 1 (VANGUARD or ONYX, picked on the deploy screen)
   weather: 'auto',       // auto (the map's, and now and then rain), clear, rain or storm
+  launcher: 'both',      // the missile launcher you carry: both, stinger (aircraft), kornet (tanks) or none
   carDrop: true,         // a car by parachute can be called in (SPECIAL OPTIONS)
   outlines: true,        // a rim of light round soldiers (cool on your side, warm on the enemy): easier to spot
   difficulty: 'normal',

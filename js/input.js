@@ -16,6 +16,7 @@ const BINDINGS = {
   weapon1: ['Digit1'],
   weapon2: ['Digit2'],
   gadget: ['Digit3'],
+  missile: ['Digit4'],
   scoreboard: ['Tab'],
   map: ['KeyM'],
   pause: ['Escape', 'KeyP'],
