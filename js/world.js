@@ -868,7 +868,7 @@ export class World {
         uniform float time; uniform float sea; uniform vec3 sunLight; uniform float sunPower; uniform vec3 ambient;
         uniform vec3 deep; uniform vec3 shallow; uniform vec3 rock;
         uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunColor;
-        uniform vec3 cloudLo; uniform vec3 cloudHi; uniform float cloudAmount;
+        uniform vec3 cloudLo; uniform vec3 cloudHi; uniform sampler2D cloudMap;
         varying vec3 vWorld;
         #include <fog_pars_fragment>
         float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
@@ -880,10 +880,8 @@ export class World {
           vec3 col = mix(horizon, top, smoothstep(0.0, 0.6, h));
           float s = max(dot(d, sunDir), 0.0);
           col += sunColor * (pow(s, 48.0) * 0.4 + pow(s, 5.0) * 0.14);
-          vec2 uv = d.xz / (h + 0.18) * 1.6;
-          float c = vn(uv) * 0.55 + vn(uv * 2.3 + 4.0) * 0.3 + vn(uv * 5.1) * 0.15;
-          c = smoothstep(0.52, 0.86, c) * smoothstep(0.0, 0.3, h);
-          return mix(col, mix(cloudLo, cloudHi, s), c * cloudAmount);
+          vec2 cm = texture2D(cloudMap, d.xz / (1.0 + h) * 0.5 + 0.5).rg;
+          return mix(col, mix(cloudLo, cloudHi, cm.g), cm.r);
         }
         // r: how deep the sea bed is here (0..16 m), g: how high the land stands above the sea (0..400 m)
         vec2 landAt(vec2 xz){ return texture2D(tLand, (xz - landRect.xy) * landRect.zw).rg; }
@@ -979,7 +977,7 @@ export class World {
       side: THREE.DoubleSide,
     });
     // the sky's own colours, so the reflections follow the time of day
-    for (const k of ['top', 'horizon', 'sunDir', 'sunColor', 'cloudLo', 'cloudHi', 'cloudAmount']) mat.uniforms[k] = sky[k];
+    for (const k of ['top', 'horizon', 'sunDir', 'sunColor', 'cloudLo', 'cloudHi', 'cloudMap']) mat.uniforms[k] = sky[k];
     const geo = new THREE.PlaneGeometry(WORLD_HALF * 2.6, WORLD_HALF * 2.6, 1, 1);
     geo.rotateX(-Math.PI / 2);
     this.waterMesh = new THREE.Mesh(geo, mat);
@@ -1133,16 +1131,15 @@ export class World {
         cloudLo: { value: new THREE.Color(0xc8bdb3) },
         cloudHi: { value: new THREE.Color(0xffebd1) },
         cloudAmount: { value: 0.55 },
+        cloudMap: { value: this._cloudTarget().texture },
         stars: { value: 0 },
       },
       vertexShader: `varying vec3 vDir;
         void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; uniform vec3 sunDir; uniform vec3 sunColor;
-        uniform vec3 cloudLo; uniform vec3 cloudHi; uniform float cloudAmount; uniform float stars;
+        uniform vec3 cloudLo; uniform vec3 cloudHi; uniform float stars; uniform sampler2D cloudMap;
         varying vec3 vDir;
         float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
-        float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
-          return mix(mix(hsh(i),hsh(i+vec2(1.0,0.0)),f.x), mix(hsh(i+vec2(0.0,1.0)),hsh(i+vec2(1.0,1.0)),f.x), f.y); }
         void main(){
           vec3 d = normalize(vDir);
           float h = d.y;
@@ -1151,16 +1148,16 @@ export class World {
           float s = max(dot(d, sunDir), 0.0);
           col += sunColor * (pow(s, 1200.0) * 8.0 + pow(s, 48.0) * 0.4 + pow(s, 5.0) * 0.14);
           if (h > 0.0) {
-            vec2 uv = d.xz / (h + 0.18) * 1.6;
-            float c = vn(uv) * 0.55 + vn(uv * 2.3 + 4.0) * 0.3 + vn(uv * 5.1) * 0.15;
-            c = smoothstep(0.52, 0.86, c) * smoothstep(0.0, 0.3, h);
-            vec3 cloud = mix(cloudLo, cloudHi, s);
+            vec2 cm = texture2D(cloudMap, d.xz / (1.0 + h) * 0.5 + 0.5).rg;
+            float c = cm.r;
+            // lit on the sun's side, shaded inside, with a bright rim where the sun shines through a thin edge
+            vec3 cloud = mix(cloudLo, cloudHi, cm.g) + sunColor * (pow(s, 6.0) * (1.0 - c) * 0.35);
             if (stars > 0.0) {
               vec3 cell = floor(d * 320.0);
               float r = hsh(cell.xy + vec2(cell.z * 17.13, cell.z * 3.71));
               col += vec3(0.8, 0.86, 1.0) * step(0.9972, r) * smoothstep(0.02, 0.3, h) * stars * (1.0 - c) * (0.6 + hsh(cell.yz) * 0.8);
             }
-            col = mix(col, cloud, c * cloudAmount);
+            col = mix(col, cloud, c);
           }
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
@@ -1178,10 +1175,67 @@ export class World {
     this._bakeEnvironment();
   }
 
+  // The clouds, drawn once into a texture when the time of day or the weather changes (r: how much cloud, g: how
+  // sunlit), so the sky and the water's mirror of it only have to look them up: more detail for less work a frame.
+  // The upper half of the sky is flattened onto the texture's circle.
+  _cloudTarget() {
+    if (this.cloudRT) return this.cloudRT;
+    const q = this.game.qualityName ? this.game.qualityName() : 'high', n = q === 'low' ? 1024 : this.game.isTouch || q === 'medium' ? 1536 : 2048;
+    this.cloudRT = new THREE.WebGLRenderTarget(n, n, { format: THREE.RGFormat, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+    return this.cloudRT;
+  }
+
+  _bakeClouds() {
+    const renderer = this.game.renderer, u = this.skyMat.uniforms;
+    if (!renderer) return;
+    const key = `${u.cloudAmount.value.toFixed(3)}|${SUN_DIR.toArray().map((v) => v.toFixed(3))}`;
+    if (key === this.cloudKey) return;
+    this.cloudKey = key;
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { sunDir: u.sunDir, amount: u.cloudAmount },
+      vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: `uniform vec3 sunDir; uniform float amount; varying vec2 vP;
+        float hsh(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+          return mix(mix(hsh(i),hsh(i+vec2(1.0,0.0)),f.x), mix(hsh(i+vec2(0.0,1.0)),hsh(i+vec2(1.0,1.0)),f.x), f.y); }
+        const mat2 R = mat2(0.8, -0.6, 0.6, 0.8);
+        float fbm(vec2 p, int n){ float a = 0.5, s = 0.0, t = 0.0; for (int i = 0; i < 7; i++) { if (i >= n) break; s += a * vn(p); t += a; a *= 0.5; p = R * p * 2.07 + 17.3; } return s / t; }
+        // how thick the cloud is here: big heaps, their edges billowing and torn
+        float thick(vec2 p, int n){
+          vec2 w = vec2(fbm(p * 0.9 + 3.1, 3), fbm(p * 0.9 + 21.7, 3)) - 0.5;
+          float f = fbm(p + w * 0.9, n);
+          float b = 1.0 - abs(fbm(p * 3.1 + w * 2.0, max(n - 3, 2)) * 2.0 - 1.0);
+          f += (b - 0.72) * 0.13;
+          float lo = mix(0.64, 0.33, amount);
+          return clamp((f - lo) / 0.24, 0.0, 1.0);
+        }
+        void main(){
+          float r2 = dot(vP, vP);
+          vec3 d = vec3(2.0 * vP.x, max(1.0 - r2, 0.0), 2.0 * vP.y) / (1.0 + r2);
+          vec2 p = d.xz / (d.y + 0.16) * 1.9 + 40.0;
+          float c = thick(p, 7);
+          // toward the sun through the cloud: what lies in the way shades it
+          vec2 sd = normalize(sunDir.xz + 1e-4) * (0.35 + 0.65 * length(sunDir.xz));
+          float o = thick(p + sd * 0.05, 5) + thick(p + sd * 0.12, 5) + thick(p + sd * 0.24, 4);
+          float lit = exp(-o * 0.62) * (1.0 - c * 0.25) + 0.12 * (1.0 - c);
+          float a = smoothstep(0.0, 0.55, c) * smoothstep(0.0, 0.13, d.y) * mix(0.8, 0.97, amount);
+          gl_FragColor = vec4(a, clamp(lit * 1.25, 0.0, 1.0), 0.0, 1.0);
+        }`,
+      depthTest: false, depthWrite: false,
+    });
+    const geo = new THREE.PlaneGeometry(2, 2), sc = new THREE.Scene(), was = renderer.getRenderTarget();
+    const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; sc.add(m);
+    renderer.setRenderTarget(this._cloudTarget());
+    renderer.render(sc, new THREE.Camera());
+    renderer.setRenderTarget(was);
+    geo.dispose(); mat.dispose();
+  }
+
   // Image-based lighting: bake the sky into a prefiltered environment map for reflections
   _bakeEnvironment() {
     const renderer = this.game.renderer;
     if (!renderer) return;
+    this._bakeClouds();
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envScene = new THREE.Scene();
     envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), this.skyMat));

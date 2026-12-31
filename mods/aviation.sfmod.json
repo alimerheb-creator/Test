@@ -2,7 +2,7 @@
   "format": "sixthfront-mod",
   "id": "aviation",
   "name": "Aviation",
-  "version": "1.16",
+  "version": "1.17",
   "author": "Sixth Front",
   "description": "A battle type: pick AVIATION on the main menu, then a map (Highlands, Dune Sea, Fjordland, Sea Canyons, where a low afternoon sun lays a glittering path down the channels, Pine Gorge, a river canyon with waterfalls and stone bridges to fly under, and Alps, forested valleys under snowy peaks with cloud on the slopes: each about 3 km across, with pine forests, crags on the cliffs, waterfalls and mist) and a mode (Conquest with sky zones, Air Superiority, Ground Strike). Everyone flies: the Jets and Bombers mods (switched on for you) with up to 10 aircraft a side. Every airbase is guarded by C-RAM guns that shoot down bombs, rockets and missiles and hose down low-flying aircraft (you hear the alarm and the beeps when one tracks you). In Ground Strike, bomb the enemy base: radar, fuel depot, hangars, command bunker and the C-RAM sites. Your own aircraft come back about 6 seconds after you lose them: with 1 aircraft in your crew you get 3 spawns in it, with 2 the first gets 2 spawns and the second 1, with 3 or 4 each gets 1. Matchmaking: the bots on both sides fly only the aircraft within one rank of your best one, so a beginner's F-16 meets MiG-29s and Su-27s, not Su-57s. The C-RAM guns fire a visible stream of glowing tracers.",
   "battle": {
@@ -86,12 +86,7 @@
       "perTeam": 0
     }
   },
-  "atmosphere": {
-    "preset": "noon",
-    "fogNear": 500,
-    "fogFar": 3300,
-    "clouds": 0.55
-  },
+  "atmosphere": {"preset": "dusk", "skyTop": "#3568b0", "horizon": "#e3bd94", "ground": "#7d6a55", "sunColor": "#ffc070", "sunLight": "#ffc98a", "sunIntensity": 4.2, "hemiSky": "#86b0ee", "hemiGround": "#5f5344", "hemiIntensity": 1.5, "cloudColor": "#b9aebb", "cloudLit": "#ffdcae", "sunElevation": 15, "exposure": 1.0, "envIntensity": 0.6, "fogNear": 500, "fogFar": 3300, "clouds": 0.42, "sunAzimuth": 128},
   "map": {
     "name": "HIGHLANDS",
     "size": {
@@ -308,17 +303,7 @@
         "road": "#8d7a62",
         "sand": "#d7c194"
       },
-      "atmosphere": {
-        "preset": "noon",
-        "horizon": "#dccaa6",
-        "skyTop": "#6f9ac4",
-        "ground": "#b59b74",
-        "hemiGround": "#8a7254",
-        "fogNear": 700,
-        "fogFar": 3800,
-        "clouds": 0.12,
-        "sunIntensity": 3.6
-      },
+      "atmosphere": {"preset": "dusk", "skyTop": "#4a7db8", "horizon": "#efcb96", "ground": "#a98a62", "sunColor": "#ffc070", "sunLight": "#ffc98a", "sunIntensity": 4.0, "hemiSky": "#86b0ee", "hemiGround": "#86684a", "hemiIntensity": 1.5, "cloudColor": "#b9aebb", "cloudLit": "#ffdcae", "sunElevation": 13, "exposure": 1.0, "envIntensity": 0.6, "fogNear": 700, "fogFar": 3800, "clouds": 0.15, "sunAzimuth": 122},
       "hq": [
         {
           "x": 0,
@@ -783,19 +768,7 @@
         "sea": "#1f5a52",
         "shallows": "#4f9a86"
       },
-      "atmosphere": {
-        "preset": "noon",
-        "skyTop": "#4f86c6",
-        "horizon": "#d3dde3",
-        "ground": "#6b6a55",
-        "hemiGround": "#55513f",
-        "sunElevation": 34,
-        "sunAzimuth": 150,
-        "fogNear": 700,
-        "fogFar": 4300,
-        "clouds": 0.38,
-        "sunIntensity": 3.5
-      },
+      "atmosphere": {"preset": "dusk", "skyTop": "#3568b0", "horizon": "#e6cda8", "ground": "#65604a", "sunColor": "#ffc070", "sunLight": "#ffc98a", "sunIntensity": 4.2, "hemiSky": "#86b0ee", "hemiGround": "#504a38", "hemiIntensity": 1.5, "cloudColor": "#b9aebb", "cloudLit": "#ffdcae", "sunElevation": 20, "exposure": 1.0, "envIntensity": 0.6, "fogNear": 700, "fogFar": 4300, "clouds": 0.38, "sunAzimuth": 140},
       "hq": [
         {
           "x": 0,
@@ -1248,19 +1221,7 @@
         "sea": "#28474d",
         "shallows": "#3f726f"
       },
-      "atmosphere": {
-        "preset": "noon",
-        "skyTop": "#4d82c4",
-        "horizon": "#c6d3de",
-        "ground": "#5d6650",
-        "hemiGround": "#4b5040",
-        "sunElevation": 40,
-        "sunAzimuth": 135,
-        "fogNear": 650,
-        "fogFar": 4000,
-        "clouds": 0.5,
-        "sunIntensity": 3.6
-      },
+      "atmosphere": {"preset": "dusk", "skyTop": "#3568b0", "horizon": "#e2cfb8", "ground": "#5d6650", "sunColor": "#ffc070", "sunLight": "#ffd4a0", "sunIntensity": 4.2, "hemiSky": "#86b0ee", "hemiGround": "#4b5040", "hemiIntensity": 1.5, "cloudColor": "#b9aebb", "cloudLit": "#ffdcae", "sunElevation": 19, "exposure": 1.0, "envIntensity": 0.6, "fogNear": 650, "fogFar": 4000, "clouds": 0.45, "sunAzimuth": 128},
       "hq": [
         {
           "x": 0,
