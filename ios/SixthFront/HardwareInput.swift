@@ -12,7 +12,6 @@ final class HardwareInput: NSObject, WKScriptMessageHandler {
     private(set) var locked = false
     private var dx: Float = 0
     private var dy: Float = 0
-    private var far: Float = 0
     private var link: CADisplayLink?
 
     func start() {
@@ -82,12 +81,6 @@ final class HardwareInput: NSObject, WKScriptMessageHandler {
             if self.locked {
                 self.dx += x
                 self.dy -= y  // (up is positive here, down in a page)
-            } else {
-                self.far += abs(x) + abs(y)
-                if self.far > 12 {
-                    self.far = -200  // (not at every step)
-                    self.js("window.__sfMouseSeen&&window.__sfMouseSeen()")
-                }
             }
         }
         m.leftButton.pressedChangedHandler = { [weak self] _, _, down in self?.button(0, down) }

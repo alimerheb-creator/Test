@@ -505,7 +505,12 @@ export class Builder {
     const fire = I.pressed('fire');
     if (fire) this.place();
     else if ((I.down('fire') || H.place) && this.at && !this.at.why && !this.moving && PARTS[this.kind].size && `${this.at.x} ${this.at.y} ${this.at.z}` !== this.lastPut) this.place();
-    const free = !I.touchMode && !I.locked && !I.lockFailed;
+    const free = !I.touchMode && !I.locked && !I.lockFailed && !I.padOn;
+    if (I.padOn !== this.padHelp) {
+      const k = $('bl-keys');
+      this.keyHelp ??= k.innerHTML;
+      k.innerHTML = (this.padHelp = I.padOn) ? '<b>RT</b> PLACE<b>LT</b> DELETE<b>X</b> TURN<b>R3</b> LOOK<b>RB</b> MOVE<b>LB</b> UNDO<b>A B</b> UP DOWN<b>L3</b> FAST<b>Y</b> NEXT PART<b>◄ ►</b> PARTS<b>START</b> PLAY IT<b>BACK</b> DONE' : this.keyHelp;
+    }
     if (free !== this.free) { this.free = free; $('bl-free').hidden = !free; }
   }
 

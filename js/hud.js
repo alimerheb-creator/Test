@@ -1,5 +1,6 @@
 // In-game HUD: tickets & flags, minimap, ammo, killfeed, score popups, crosshair,
 // hitmarkers, damage direction, world markers, scoreboard and the full-screen map.
+import { Pad } from './pad.js';
 import * as THREE from 'three';
 import { PARTS } from './mapformat.js';
 import { TEAMS, SQUAD_COLOR, PLAY_HALF, BUILDINGS, ROADS, HQS, SQUAD_NAMES, VEHICLES, RULES, MAP, FLAGS, TERRAIN } from './config.js';
@@ -299,9 +300,12 @@ export class HUD {
     this.bannerT = 3;
   }
 
+  // (hints name a controller's buttons while one is used)
+  _keys(text) { return this.game.input && this.game.input.padOn && typeof text === 'string' && text.includes('[') ? Pad.hint(text) : text; }
+
   toast(text) {
     const t = this.el.toast;
-    t.textContent = text;
+    t.textContent = this._keys(text);
     t.classList.add('show');
     this.toastT = 1.6;
   }
@@ -334,6 +338,7 @@ export class HUD {
     const p = this.el.prompt;
     if (!text) { if (!p.hidden) p.hidden = true; return; }
     p.hidden = false;
+    text = this._keys(text);
     if (this.last.prompt !== text) { this.el.promptText.textContent = text; this.last.prompt = text; }
     this.el.promptFill.style.width = progress >= 0 ? `${Math.min(1, progress) * 100}%` : '0%';
   }
@@ -383,6 +388,7 @@ export class HUD {
   }
 
   _set(key, el, value) {
+    value = this._keys(value);
     if (this.last[key] === value) return;
     this.last[key] = value;
     el.textContent = value;

@@ -268,6 +268,24 @@ FN(hPick) {
 #endif
 }
 FN(hTouch) { (void)rt; return truth(phone::on); }
+// the game controller: the one plugged in or paired last. SDL knows how each model is laid out.
+SDL_GameController *pad = nullptr;
+void padFind() {
+  if (pad && !SDL_GameControllerGetAttached(pad)) { SDL_GameControllerClose(pad); pad = nullptr; }
+  for (int i = SDL_NumJoysticks() - 1; i >= 0 && !pad; i--) if (SDL_IsGameController(i)) pad = SDL_GameControllerOpen(i);
+}
+FN(hPad) {
+  Args a(rt);
+  int i = a.i(0);
+  if (!pad) return num(0);
+  if (i == 0) return num(1);
+  if (i <= 6) { double v = SDL_GameControllerGetAxis(pad, (SDL_GameControllerAxis)(SDL_CONTROLLER_AXIS_LEFTX + i - 1)) / 32767.0; return num(v < -1 ? -1 : v); }
+  // (in the order a browser numbers them; the triggers, 6 and 7, are axes)
+  static const int B[17] = {SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, -1, -1, SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_LEFTSTICK, SDL_CONTROLLER_BUTTON_RIGHTSTICK, SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_DOWN, SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, SDL_CONTROLLER_BUTTON_GUIDE};
+  int m = 0;
+  for (int k = 0; k < 17; k++) if (B[k] >= 0 && SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)B[k])) m |= 1 << k;
+  return num(m);
+}
 FN(hVibrate) { Args a(rt); std::vector<int> ms; if (a.v(0).isNumber()) ms.push_back(a.i(0)); else for (double d : a.nums(0)) ms.push_back((int)d); if (phone::on) phone::vibrate(ms); return truth(phone::on); }
 // which way is up, from the motion sensor, while the game wants it
 SDL_Sensor *tilt = nullptr;
@@ -296,7 +314,7 @@ void installHost(vm::Runtime &rt) {
   Api n(rt, "__n");
   n.fn("log", hLog); n.fn("now", hNow); n.fn("lock", hLock); n.fn("locked", hLocked); n.fn("full", hFull); n.fn("hidden", hHidden); n.fn("view", hView); n.fn("os", hOs); n.fn("cores", hCores); n.fn("args", hArgs); n.fn("reload", hReload); n.fn("browse", hBrowse); n.fn("clip", hClip);
   n.fn("random", hRandom); n.fn("enc", hEnc); n.fn("dec", hDec); n.fn("file", hFile); n.fn("sGet", sGet); n.fn("sSet", sSet); n.fn("sKeys", sKeys); n.fn("pick", hPick); n.fn("pickRead", hPickRead); n.fn("http", hHttp); n.fn("ws", hWs); n.fn("wsSend", hWsSend); n.fn("wsClose", hWsClose);
-  n.fn("netNext", netNext); n.fn("netId", netId); n.fn("netStatus", netStatus); n.fn("netHead", netHead); n.fn("netBody", netBody); n.fn("shot", hShot); n.fn("quit", hQuit); n.fn("touch", hTouch); n.fn("vibrate", hVibrate); n.fn("tilt", hTilt);
+  n.fn("netNext", netNext); n.fn("netId", netId); n.fn("netStatus", netStatus); n.fn("netHead", netHead); n.fn("netBody", netBody); n.fn("shot", hShot); n.fn("quit", hQuit); n.fn("touch", hTouch); n.fn("pad", hPad); n.fn("vibrate", hVibrate); n.fn("tilt", hTilt);
 }
 
 // ---- input
@@ -573,6 +591,7 @@ void event(const SDL_Event &e) {
       if (!stop && !locked) { for (Node *p = page::node(id); p; p = p->parent) if (p->tag && page::scrollBy(p, 0, d)) break; }
       break;
     }
+    case SDL_CONTROLLERDEVICEADDED: case SDL_CONTROLLERDEVICEREMOVED: padFind(); break;
     case SDL_KEYDOWN: case SDL_KEYUP: {
       bool down = e.type == SDL_KEYDOWN;
       if (down && !e.key.repeat && (e.key.keysym.sym == SDLK_F11 || (e.key.keysym.sym == SDLK_RETURN && (e.key.keysym.mod & KMOD_ALT)))) { full = !full; SDL_SetWindowFullscreen(app::window, full ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0); break; }
@@ -687,6 +706,7 @@ int main(int, char **) {
   if (phone::on) SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "1");
 #endif
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Sixth Front", SDL_GetError(), nullptr); return 1; }
+  if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) != 0) app::log("no controllers: %s", SDL_GetError());
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, app::es ? SDL_GL_CONTEXT_PROFILE_ES : SDL_GL_CONTEXT_PROFILE_CORE);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, app::es ? 0 : 3);

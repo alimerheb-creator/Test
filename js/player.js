@@ -517,7 +517,7 @@ export class PlayerController {
     const sens = 0.0022 * g.settings.sensitivity * fovRatio;
     s.yaw = wrapAngle(s.yaw - look.x * sens);
     s.pitch = clamp(s.pitch - look.y * sens, -1.45, 1.45);
-    if (inp.touchMode && g.settings.aimAssist) this._aimAssist(dt);
+    if ((inp.touchMode || inp.padOn) && g.settings.aimAssist) this._aimAssist(dt);
     this.swayX = clamp(this.swayX - look.x * 0.00025, -0.04, 0.04);
     this.swayY = clamp(this.swayY + look.y * 0.00025, -0.04, 0.04);
 

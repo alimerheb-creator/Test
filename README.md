@@ -996,6 +996,26 @@ and INVERT PITCH if you prefer pulling back to climb. C switches between the out
 commander's seat, in a helicopter the pilot's seat behind the gunner, beside the co-pilot in the Ka-52).
 With C-4 selected, right mouse detonates.
 
+**Touch, keyboard or controller.** On a phone or tablet the touch buttons stay until you press a key of a real keyboard
+or use a controller; then it plays as on a computer, and a finger on the screen brings the touch buttons back. A mouse
+alone doesn't switch it, and keys pressed while a finger is on the screen work along with it.
+
+**Controller** (Xbox, PlayStation or a phone controller, in every version):
+
+| Button | On foot | Flying |
+| --- | --- | --- |
+| Left / right stick | Move / look | Fly / aim |
+| RT / LT | Fire / aim down sights | Fire / zoom |
+| A / B | Jump / crouch | Flares / camera |
+| X | Reload; use, drive, hold to revive | Hold: get out or eject |
+| Y | Next weapon | Next weapon |
+| LB / RB | Spot / grenade | Throttle down / up |
+| Left / right stick pressed | Sprint / knife | Air brake / spot |
+| Arrows up, right, down, left | Missile, gadget, prone, call a car | Gear, right rudder, flaps, left rudder |
+| Start / back | Pause / scoreboard | Pause / scoreboard |
+
+In the menus the stick or the arrows go from button to button, A presses, B goes back, LB and RB change a setting.
+
 ## Code layout
 
 The game is split into small ES modules under `js/`:
@@ -1022,6 +1042,7 @@ The game is split into small ES modules under `js/`:
 | `hud.js` | HUD, minimap, markers, crosshair, scoreboard, full map |
 | `ui.js` | Main menu, deploy screen, pause and after-action report |
 | `input.js` | Keyboard, mouse (pointer lock) and touch |
+| `pad.js` | Game controllers: presses the same keys and mouse buttons, and works the menus |
 | `audio.js` | Synthesised WebAudio sound effects and ambience |
 | `effects.js` | Particles, tracers, debris, flashes, camera shake; the rendered explosion played on a quad that faces you and the burning 3D fires |
 | `explosion.js` | The explosion's frames packed into one sheet (WebP) and the fire's flame mesh, from the player's files |

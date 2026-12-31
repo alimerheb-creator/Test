@@ -465,7 +465,16 @@
   def(G, 'innerWidth', () => n.view(0)); def(G, 'innerHeight', () => n.view(1)); def(G, 'outerWidth', () => n.view(0)); def(G, 'outerHeight', () => n.view(1)); def(G, 'devicePixelRatio', () => n.view(2));
   G.scrollX = G.scrollY = 0; G.scrollTo = () => {};
   G.screen = { get width() { return n.view(0); }, get height() { return n.view(1); }, get availWidth() { return n.view(0); }, get availHeight() { return n.view(1); }, orientation: { type: 'landscape-primary', angle: 0, lock: () => Promise.reject(new Error('no')), addEventListener() {} } };
-  G.navigator = { userAgent: 'Mozilla/5.0 (' + n.os() + ') SixthFrontNative Chrome/130', platform: n.os(), language: 'en-US', languages: ['en-US'], maxTouchPoints: n.touch() ? 5 : 0, hardwareConcurrency: n.cores(), onLine: true, vibrate: (p) => n.vibrate(p), getGamepads: () => [], clipboard: { writeText: (t) => { n.clip(String(t)); return Promise.resolve(); }, readText: () => Promise.resolve(n.clip()) } };
+  // the game controller, laid out as a browser does it (n.pad: 0 is there one, 1-6 the sticks and triggers, 7 the buttons)
+  const padNow = { index: 0, id: 'controller', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) }, onePad = [padNow], noPad = [];
+  function pads() {
+    if (!n.pad(0)) return noPad;
+    for (let i = 0; i < 4; i++) padNow.axes[i] = n.pad(1 + i);
+    const m = n.pad(7);
+    for (let i = 0; i < 17; i++) { const b = padNow.buttons[i], v = i === 6 || i === 7 ? n.pad(i - 1) : (m >> i) & 1; b.value = v; b.pressed = b.touched = v > 0.3; }
+    return onePad;
+  }
+  G.navigator = { userAgent: 'Mozilla/5.0 (' + n.os() + ') SixthFrontNative Chrome/130', platform: n.os(), language: 'en-US', languages: ['en-US'], maxTouchPoints: n.touch() ? 5 : 0, hardwareConcurrency: n.cores(), onLine: true, vibrate: (p) => n.vibrate(p), getGamepads: pads, clipboard: { writeText: (t) => { n.clip(String(t)); return Promise.resolve(); }, readText: () => Promise.resolve(n.clip()) } };
   if (n.touch()) {
     G.ontouchstart = null;
     // the motion sensor, as the iPhone app hands it over

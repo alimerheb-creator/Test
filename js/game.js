@@ -12,6 +12,7 @@ import { Tutorial } from './tutorial.js';
 import { Effects } from './effects.js';
 import { GameAudio } from './audio.js';
 import { Input } from './input.js';
+import { Pad } from './pad.js';
 import { Combat } from './weapons.js';
 import { Soldier, clearSoldierModelCache, setSoldierRim, soldierLod } from './soldier.js';
 import { BotBrain } from './ai.js';
@@ -114,6 +115,7 @@ export class Game extends Emitter {
     this.audio = new GameAudio();
     this.audio.setVolume(this.settings.volume);
     this.input = new Input(canvas);
+    this.pad = new Pad(this);
     this.combat = new Combat(this);
     this.mode = new Conquest(this);
     this.vehicles = [new Tank(this, 0, 0), new Tank(this, 0, 1), new Tank(this, 1, 0), new Tank(this, 1, 1)];
@@ -144,7 +146,7 @@ export class Game extends Emitter {
     const touchBtn = document.getElementById('touch-pause');
     if (touchBtn) touchBtn.addEventListener('click', () => { if (this.state === 'playing') this.pause(); });
     if (this.isTouch) this.input.setupTouch(document.getElementById('touch'));
-    this.input.onTouchMode = (on) => { if (this.tutorial && this.tutorial.on) this.tutorial._show(); if (this.state === 'playing') this.hud.toast(on ? 'TOUCH CONTROLS' : 'KEYBOARD AND MOUSE · WASD, MOUSE TO AIM'); };
+    this.input.onTouchMode = (on) => { if (this.tutorial && this.tutorial.on) this.tutorial._show(); if (this.state === 'playing') this.hud.toast(on ? 'TOUCH CONTROLS' : this.input.padOn ? 'CONTROLLER' : 'KEYBOARD AND MOUSE · WASD, MOUSE TO AIM'); };
     this.input.touchSens = this.settings.touchSens;
     this.ui.applyTouchLayout();
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.onAppPause(); else this.onAppResume(); });
@@ -499,6 +501,7 @@ export class Game extends Emitter {
 
   // One tick. `render` can be switched off to fast-forward the simulation.
   frame(dt, render = true) {
+    if (!this.dedicated) this.pad.update(dt);
     const P = this.player;
     if (this.timeScale !== 1) dt *= this.timeScale;
     this.frames++;

@@ -1,4 +1,4 @@
-// Keyboard, mouse (pointer lock) and on-screen touch controls behind one action API.
+// Keyboard, mouse (pointer lock), controller (see pad.js) and on-screen touch controls behind one action API.
 const BINDINGS = {
   forward: ['KeyW', 'ArrowUp'],
   back: ['KeyS', 'ArrowDown'],
@@ -21,6 +21,10 @@ const BINDINGS = {
   map: ['KeyM'],
   pause: ['Escape', 'KeyP'],
 };
+
+// The keys that say someone is at a keyboard. (Volume, media and back buttons and Escape, which phones send by themselves,
+// don't; nor does a key without a name, from the keyboard on the screen.)
+const TYPED = /^(Key[A-Z]|Digit\d|Arrow\w+|Space|Tab|Enter|Shift\w+|Control\w+|F\d+)$/;
 
 // Touch buttons that latch on/off instead of acting while held
 const TOGGLES = { ads: 'adsToggle', sprint: 'sprintToggle', map: 'mapToggle', scoreboard: 'scoreToggle' };
@@ -48,6 +52,8 @@ export class Input {
     this.enabled = false;
     this.touchMode = false;
     this.touch = { mx: 0, my: 0, lookX: 0, lookY: 0, held: new Set(), pressed: new Set(), adsToggle: false, sprintToggle: false, mapToggle: false, scoreToggle: false };
+    this.pad = { mx: 0, my: 0, lookX: 0, lookY: 0 };  // the controller's sticks
+    this.padOn = false;     // the controller is what is being played with
     this.touchSens = 1;
     this.touchRoot = null;  // the touch buttons, on a device with a touch screen
     this.appLock = false;   // the app is holding the mouse
@@ -58,6 +64,7 @@ export class Input {
 
   _bind() {
     window.addEventListener('keydown', (e) => {
+      if (!e.__pad && !e.repeat) this._sawKey(e);
       if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) {
         if (this.enabled) e.preventDefault();
       }
@@ -83,6 +90,7 @@ export class Input {
     });
     this.canvas.addEventListener('mousedown', (e) => {
       if (!this.enabled || this.appLock || this.touchMode) return;
+      this.setPad(false);
       if (!this.locked && !this.lockFailed) { this.requestLock(); if (!this.locked) return; }
       if (e.button === 0) { this.mouse.left = true; this.mouse.leftPressed = true; }
       if (e.button === 2) { this.mouse.right = true; this.mouse.rightPressed = true; }
@@ -113,7 +121,6 @@ export class Input {
       if (!on) { M.left = M.right = false; this._wantLock = false; }
       if (was !== this.appLock && this.onLockChange) this.onLockChange(this.locked);
     };
-    window.__sfMouseSeen = () => this._sawMouse();
     window.__sfMouse = (dx, dy) => { if (this.enabled && this.appLock) { M.dx += dx; M.dy += dy; } };
     window.__sfWheel = (d) => { if (this.enabled && this.appLock) M.wheel += Math.sign(d); };
     window.__sfButton = (b, down) => {
@@ -141,11 +148,32 @@ export class Input {
     };
   }
 
-  // A mouse moved on a device with a touch screen: play as on a computer, until a finger touches the screen again
-  _sawMouse() {
-    if (!this.touchRoot || !this.touchMode) return;
-    this.setTouchMode(false);
-    if (this.enabled) this.requestLock();
+  // On a device with a touch screen the touch buttons stay until a key of a real keyboard or a controller is pressed:
+  // then it plays as on a computer, until a finger touches the screen again. (A mouse alone never does it: taps, pens
+  // and some apps look like one. Nor does a key pressed while a finger is at work, which plays along.)
+  _sawKey(e) {
+    if (!TYPED.test(e.code)) return;
+    const t = e.target;
+    if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+    if (this.touchRoot && this.touchMode) {
+      if ((this._fingers > 0 && performance.now() - this._fingerAt < 8000) || performance.now() - (this._fingerAt || -1e9) < 1200) return;
+      this.padOn = false;
+      this.setTouchMode(false);
+      if (this.enabled) this.requestLock();
+    } else this.setPad(false);
+  }
+
+  // A controller is being used (pad.js)
+  usePad() {
+    this.setPad(true);
+    if (this.touchMode) this.setTouchMode(false);
+  }
+
+  setPad(on) {
+    if (this.padOn === on) return;
+    this.padOn = on;
+    document.body.classList.toggle('pad', on);
+    if (!on) { this.pad.mx = this.pad.my = 0; }
   }
 
   setTouchMode(on) {
@@ -161,7 +189,7 @@ export class Input {
   }
 
   requestLock() {
-    if (this.touchMode || this.locked) return;
+    if (this.touchMode || this.locked || this.padOn) return;
     this._wantLock = true;
     if (appMouse(true)) return;
     try {
@@ -184,16 +212,15 @@ export class Input {
   setupTouch(root) {
     this.touchMode = true;
     this.touchRoot = root;
-    let far = 0;
-    const saw = (e) => {
-      if (e.pointerType !== 'mouse' || !this.touchMode) return;
-      far += e.type === 'pointerdown' ? 99 : Math.abs(e.movementX ?? 4) + Math.abs(e.movementY ?? 4);
-      if (far > 12) { far = 0; this._sawMouse(); }
-    };
-    for (const k of ['pointermove', 'pointerdown', 'mousemove']) window.addEventListener(k, saw, true);
-    window.addEventListener('touchstart', () => {
-      if (!this.touchMode && !(performance.now() - (this._appBtn || -1e9) < 250)) this.setTouchMode(true);  // (not a click)
+    this._fingers = 0;
+    const count = (e) => { this._fingers = e.touches ? e.touches.length : 0; this._fingerAt = performance.now(); };
+    window.addEventListener('touchstart', (e) => {
+      if (performance.now() - (this._appBtn || -1e9) < 250) return;  // (a click of a mouse that the app holds)
+      count(e);
+      this.setPad(false);
+      if (!this.touchMode) this.setTouchMode(true);
     }, { capture: true, passive: true });
+    for (const k of ['touchend', 'touchcancel']) window.addEventListener(k, count, { capture: true, passive: true });
     root.hidden = false;
     document.body.classList.add('touch');
     const stick = root.querySelector('#stick');
@@ -241,6 +268,7 @@ export class Input {
     }, { passive: false });
 
     window.addEventListener('touchmove', (e) => {
+      this._fingerAt = performance.now();
       for (const t of e.changedTouches) {
         if (t.identifier === stickId) { moveStick(t); continue; }
         const l = lookIds.get(t.identifier);
@@ -312,14 +340,14 @@ export class Input {
     if (this.down('back')) y -= 1;
     if (this.down('right')) x += 1;
     if (this.down('left')) x -= 1;
-    x += this.touch.mx; y += this.touch.my;
+    x += this.touch.mx + this.pad.mx; y += this.touch.my + this.pad.my;
     const l = Math.hypot(x, y);
     if (l > 1) { x /= l; y /= l; }
     return { x, y };
   }
 
   lookDelta() {
-    return { x: this.mouse.dx + this.touch.lookX + this.edge.dx, y: this.mouse.dy + this.touch.lookY + this.edge.dy };
+    return { x: this.mouse.dx + this.touch.lookX + this.pad.lookX + this.edge.dx, y: this.mouse.dy + this.touch.lookY + this.pad.lookY + this.edge.dy };
   }
 
   wheel() { return this.mouse.wheel; }
@@ -333,5 +361,6 @@ export class Input {
     E.t = now; E.dx = E.x * 1100 * dt; E.dy = E.y * 500 * dt;
     this.touch.pressed.clear();
     this.touch.lookX = 0; this.touch.lookY = 0;
+    this.pad.lookX = 0; this.pad.lookY = 0;
   }
 }

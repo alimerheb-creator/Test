@@ -384,6 +384,9 @@ body.touch .vh-keys { display: none; }
 }
 .btn:hover { background: rgba(255, 255, 255, 0.1); }
 .btn:active { transform: translateY(1px); }
+/* what a controller has picked on the menus, and no mouse pointer while one is played with */
+.pad-sel { outline: 3px solid var(--signal); outline-offset: 2px; }
+body.pad canvas { cursor: none; }
 .btn:focus-visible, .class-card:focus-visible, .spawn-btn:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
 .btn.primary { background: var(--signal); color: #16130b; border-color: var(--signal); }
 .btn.primary:hover { background: #ffc55a; }
