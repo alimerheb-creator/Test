@@ -1,0 +1,68 @@
+// Builds the native program:   node native/build.mjs [linux|windows] [--quick]
+// Needs Static Hermes (HERMES: its source, HERMES_BUILD: built for this computer, HERMES_WIN: built for Windows).
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, existsSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url)), win = process.argv.includes('windows'), quick = process.argv.includes('--quick');
+const H = process.env.HERMES, HB = process.env.HERMES_BUILD, HT = win ? process.env.HERMES_WIN : HB, SDL = process.env.SDL_WIN;
+const gen = join(here, 'build'), out = join(gen, win ? 'windows' : 'linux');
+mkdirSync(out, { recursive: true });
+const run = (c, ...a) => execFileSync(c, a, { stdio: ['ignore', 'inherit', 'inherit'], maxBuffer: 1 << 28 });
+const same = (f, t) => { if (!existsSync(f) || !readFileSync(f).equals(Buffer.from(t))) writeFileSync(f, t); };
+const newer = (f, ...of) => existsSync(f) && of.every((x) => statSync(x).mtimeMs <= statSync(f).mtimeMs);
+
+run('node', join(here, 'bundle.mjs'));
+// the game and the page layer, as C
+for (const [js, name, n] of [[join(gen, 'game.js'), 'sixth', 48], [join(here, 'js/platform.js'), 'page', 1]]) {
+  const c = join(gen, `${name}.c`), dir = join(gen, name);
+  if (newer(join(dir, 'done'), js)) continue;
+  execFileSync(join(HB, 'bin/shermes'), ['-O', '-w', '-emit-c', `-exported-unit=${name}`, '-o', c, js], { stdio: ['ignore', 'ignore', 'pipe'], maxBuffer: 1 << 28 });
+  run('python3', '-I', join(here, 'split.py'), c, dir, name, String(n));
+  writeFileSync(join(dir, 'done'), '');
+}
+// the files that go inside
+const files = join(gen, 'files'), list = [];
+const walk = (d) => { for (const f of readdirSync(d).sort()) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else list.push([relative(files, p).replace(/\\/g, '/'), readFileSync(p)]); } };
+walk(files);
+same(join(gen, 'pack.bin'), Buffer.concat([Buffer.from(`${list.length}\n${list.map(([n, b]) => `${b.length} ${n}\n`).join('')}`), ...list.map((x) => x[1])]));
+same(join(gen, 'pack.S'), `#ifdef __APPLE__\n#define S(x) _##x\n.const\n#else\n#define S(x) x\n.section .rodata,"a"\n#endif\n.globl S(sf_pack)\n.globl S(sf_pack_end)\n.balign 16\nS(sf_pack):\n.incbin "${gen}/pack.bin"\nS(sf_pack_end):\n.byte 0\n`);
+
+const defs = '-DNDEBUG -DHERMESVM_ALLOW_CONCURRENT_GC -DHERMESVM_ALLOW_INLINE_ASM -DHERMESVM_INDIRECT_THREADING -DHERMESVM_LOG_HEAP_SEGMENT_SIZE=22 -DHERMES_CHECK_NATIVE_STACK -DHERMES_ENABLE_DIRECT_BCGEN -DHERMES_ENABLE_UNICODE_REGEXP_PROPERTY_ESCAPES -DHERMES_PLATFORM_UNICODE=HERMES_PLATFORM_UNICODE_LITE -DHERMES_USE_BOOST_CONTEXT=1 -DSTATIC_HERMES';
+const inc = [`${H}/external`, `${H}/include`, `${HT}/include`, `${HT}/lib/config`, `${H}/external/llvh/include`, `${H}/external/llvh/gen/include`, `${HT}/external/llvh/include`, `${H}/public`, `${H}/API`, `${H}/API/jsi`, join(here, 'third_party'), join(here, 'src'), win ? join(SDL, 'include') : '/usr/include/SDL2', ...(win ? [join(SDL, 'include/SDL2')] : [])].map((d) => `-I${d}`).join(' ');
+const base = `-fno-strict-aliasing -fno-strict-overflow -ffunction-sections -fdata-sections -w ${defs} ${inc}`;
+const cc = win ? 'x86_64-w64-mingw32-gcc-posix' : 'clang', cxx = win ? 'x86_64-w64-mingw32-g++-posix' : 'clang++';
+const boost = `${HT}/external/boost/boost_1_86_0/libs/context/libboost_context.a`, jsi = `${HT}/jsi/libjsi.a`;
+const libs = win
+  ? `-static -mwindows -Wl,--stack,33554432 -Wl,--gc-sections -s ${join(gen, 'windows/res.o')} ${HT}/lib/libhermesvm_a.a ${boost} ${jsi} ${SDL}/lib/libSDL2.a -lopengl32 -lwinhttp -lcomdlg32 -lgdi32 -limm32 -lole32 -loleaut32 -lsetupapi -lversion -lwinmm -luuid -lcfgmgr32 -lhid -ldbghelp -lpsapi -lbcrypt`
+  : `-Wl,--gc-sections ${HT}/lib/libhermesvm_a.a ${boost} ${jsi} -lSDL2 -lGL -lpthread -ldl -lz`;
+const objs = [], lines = [];
+const add = (src, rule) => { const o = join(out, relative(here, src).replace(/[\\/]/g, '_') + '.o'); objs.push(o); lines.push(`build ${o}: ${rule} ${src}`); if (/\.S$/.test(src)) lines[lines.length - 1] += ` | ${src.includes('pack.S') ? join(gen, 'pack.bin') : join(dirname(src), 'strings.bin')}`; };
+for (const f of readdirSync(join(here, 'src'))) if (f.endsWith('.cpp')) add(join(here, 'src', f), 'cxx');
+add(join(here, 'third_party/nanovg.c'), 'c');
+add(join(gen, 'pack.S'), 'c');
+for (const u of ['sixth', 'page']) for (const f of readdirSync(join(gen, u))) if (/\.(c|S)$/.test(f)) add(join(gen, u, f), 'unit');
+const exe = join(out, win ? 'SixthFrontNative.exe' : 'sixthfront');
+same(join(out, 'build.ninja'), `rule cxx
+  command = ${cxx} -std=c++17 -O2 ${base} -MMD -MF $out.d -c $in -o $out
+  depfile = $out.d
+  description = $in
+rule c
+  command = ${cc} -O2 ${base} -MMD -MF $out.d -c $in -o $out
+  depfile = $out.d
+  description = $in
+rule unit
+  command = ${cc} ${quick ? '-O1' : '-O2'} ${base} -MMD -MF $out.d -c $in -o $out
+  depfile = $out.d
+  description = $in
+rule link
+  command = ${cxx} @$out.rsp -o $out
+  rspfile = $out.rsp
+  rspfile_content = $in ${libs}
+  description = $out
+${lines.join('\n')}
+build ${exe}: link ${objs.join(' ')}
+default ${exe}
+`);
+if (!process.argv.includes('--no-link')) run('ninja', '-C', out);
