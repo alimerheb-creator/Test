@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { BUILDINGS } from './config.js';
 import { mulberry32, rand } from './util.js';
 import { worldUVMaterial } from './textures.js';
+import { noiseTexture } from './world.js';
 
 const P = 2.5;      // panel width
 const H = 3.2;      // storey height
@@ -318,9 +319,10 @@ export class Buildings {
 
   _buildMesh() {
     const geo = new THREE.BoxGeometry(1, 1, 1);
-    this.mat = worldUVMaterial({ map: this.world.tex.plaster, normalMap: this.world.tex.plasterN, normalScale: 0.75, scale: 0.32 });
+    const T = this.world.tex, wall = { map: T.plaster, normalMap: T.plasterN, normalScale: 1, scale: 0.33 };
+    this.mat = worldUVMaterial({ ...wall, brick: { map: T.brick, normalMap: T.brickN, noise: noiseTexture() } });
     const mats = {
-      main: this.mat, trim: this.mat,
+      main: this.mat, trim: worldUVMaterial(wall),
       // the glass reflects the sky and lets you see who is in the room
       glass: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.05, metalness: 0.9, transparent: true, opacity: 0.5, depthWrite: false }),
       metal: new THREE.MeshStandardMaterial({ map: this.world.tex.metal, color: 0xffffff, roughness: 0.6, metalness: 0.35 }),

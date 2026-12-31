@@ -385,7 +385,7 @@ function rainSky(p, r) {
 // Smooth noise for the land's shader, worked out once: a random value at each whole number, and the graphics chip blends
 // between them. (Working it out for every pixel took a good part of the time the ground costs.)
 let _noiseTex = null;
-function noiseTexture() {
+export function noiseTexture() {
   if (_noiseTex) return _noiseTex;
   const S = 256, d = new Uint8Array(S * S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; d[y * S + x] = Math.min(255, (v - Math.floor(v)) * 256); }
@@ -433,7 +433,7 @@ export class World {
     this.game = game;
     this.scene = game.scene;
     const q = game.qualityName ? game.qualityName() : 'high';
-    this.tex = makeTextures(q === 'high' || q === 'ultra');
+    this.tex = makeTextures();
     this.boxes = [];
     layoutGrid();
     GRID_HALF = Math.max(320, PLAY_HALF + 80);
@@ -734,6 +734,7 @@ export class World {
       const L = this.lightU();
       sh.uniforms.uCloudT = L.cloudT; sh.uniforms.uCloudAmt = L.cloudAmt; sh.uniforms.uWet = L.wet; sh.uniforms.uRefl = L.refl;
       sh.uniforms.uNoise = { value: noiseTexture() };
+      sh.uniforms.uTurf = { value: this.tex.turf }; sh.uniforms.uRock = { value: this.tex.rock }; sh.uniforms.uRockN = { value: this.tex.rockN };
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vTWorld; varying vec3 vTNrm;' + (FIELDS ? '\nattribute float farm; varying float vFarm;' : '') + (AL ? '\nattribute vec2 alp; varying vec2 vAlp;' : '') + (SCRUB ? '\nattribute float scrub; varying float vScrub;' : ''))
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vTNrm = normal;' + (FIELDS ? ' vFarm = farm;' : '') + (AL ? ' vAlp = alp;' : '') + (SCRUB ? ' vScrub = scrub;' : ''));
@@ -755,7 +756,7 @@ export class World {
           ${SCRUB ? '#define T_SCRUB\n varying float vScrub; uniform vec3 uSunDir;' : ''}
           ${AL ? '#define T_ALPS\n varying vec2 vAlp; uniform vec3 uSunDir;' + (LOWQ ? '' : '\n#define T_CANOPY') : ''}
           float tHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-          uniform sampler2D uNoise;
+          uniform sampler2D uNoise; uniform sampler2D uTurf; uniform sampler2D uRock; uniform sampler2D uRockN;
           float tNoise(vec2 p){ vec2 i = floor(p), f = p - i; return texture2D(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0).r; }`)
         .replace('#include <map_fragment>', `
           vec3 tn = normalize(vTNrm);
@@ -763,22 +764,17 @@ export class World {
           vec2 bw = abs(tn.xz); bw /= bw.x + bw.y + 1e-4;
           vec2 sideW = bw.x > bw.y ? vTWorld.zy : vTWorld.xy;
           vec2 sideUv = sideW / vec2(9.0, 5.6);
-          vec4 sideTex = texture2D(map, vTWorld.zy / vec2(9.0, 5.6)) * bw.x + texture2D(map, vTWorld.xy / vec2(9.0, 5.6)) * bw.y;
-          // the ground texture at two scales, turned against each other and blended by a slow noise, so it
-          // doesn't repeat in a visible grid; then big patches of drier and greener, darker and paler ground
-          vec4 topA = texture2D(map, vMapUv);
-          vec4 topB = texture2D(map, mat2(0.8, -0.6, 0.6, 0.8) * vMapUv * 0.41 + 0.37);
+          vec4 sideTex = texture2D(uRock, vTWorld.zy / vec2(9.0, 5.6)) * bw.x + texture2D(uRock, vTWorld.xy / vec2(9.0, 5.6)) * bw.y;
+          // photographs of bare earth and of grassy ground: grass where the land is green, earth where it's brown, the
+          // one growing into the other's hollows. The earth at two scales, turned against each other and blended by a
+          // slow noise, so it doesn't repeat in a visible grid
+          vec4 topA = texture2D(map, vMapUv * 3.0);
+          vec4 topB = texture2D(map, mat2(0.8, -0.6, 0.6, 0.8) * vMapUv * 1.27 + 0.37);
+          vec4 turf = texture2D(uTurf, mat2(0.94, 0.34, -0.34, 0.94) * vMapUv * 2.6);
           float tMix = smoothstep(0.28, 0.72, tNoise(vTWorld.xz * 0.045));
-          vec4 topTex = mix(topA, topB, tMix * 0.65);
+          float tGreen = smoothstep(-0.06, 0.16, (vColor.g - vColor.r) / max(vColor.g, 0.02) + (tNoise(vTWorld.xz * 0.31 + 21.0) - 0.5) * 0.22 + (turf.g - topA.g) * 0.22);
+          vec4 topTex = mix(mix(topA, topB, tMix * 0.6), turf, tGreen);
           diffuseColor *= mix(topTex, sideTex, steep);
-          // close to you the ground gets the fine grain of its texture at five times the scale (grit, pebbles),
-          // normalised by the texture's own average so it neither darkens nor lightens
-          float tNear = 1.0 - smoothstep(12.0, 50.0, distance(vTWorld, cameraPosition));
-          if (tNear > 0.0) {
-            float tDet = dot(texture2D(map, vMapUv * 5.3 + 0.31).rgb, vec3(0.333));
-            float tAvg = dot(texture2D(map, vec2(0.5), 12.0).rgb, vec3(0.333));
-            diffuseColor.rgb *= mix(1.0, clamp(tDet / max(tAvg, 0.05), 0.55, 1.6), tNear * 0.55 * (1.0 - steep));
-          }
           float mac = tNoise(vTWorld.xz * 0.0061) * 0.55 + tNoise(vTWorld.xz * 0.023 + 11.0) * 0.3 + tNoise(vTWorld.xz * 0.09 + 3.0) * 0.15;
           float dry = smoothstep(0.35, 0.8, tNoise(vTWorld.xz * 0.0105 + 41.0));
           diffuseColor.rgb *= mix(vec3(0.84, 0.88, 0.86), vec3(1.1, 1.07, 0.98), mac);
@@ -898,8 +894,8 @@ export class World {
           }`)
         // (how much of a mirror the ground is, for the puddles in post.js)
         .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.a = 1.0 - tMir * uRefl;')
-        .replace('#include <normal_fragment_begin>', 'vec2 tNUv = steep > 0.5 ? sideUv : vNormalMapUv;\n' + THREE.ShaderChunk.normal_fragment_begin.replaceAll('vNormalMapUv', 'tNUv'))
-        .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('vNormalMapUv', 'tNUv')
+        .replace('#include <normal_fragment_begin>', 'vec2 tNUv = vNormalMapUv * 3.0;\n' + THREE.ShaderChunk.normal_fragment_begin.replaceAll('vNormalMapUv', 'tNUv'))
+        .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz', 'mix(texture2D(normalMap, tNUv), texture2D(uRockN, sideUv), steep).xyz').replaceAll('vNormalMapUv', 'tNUv')
           + '\n normal = normalize(mix(normal, nonPerturbedNormal, tMir * 0.94));'); // (standing water is flat)
     };
     mat.customProgramCacheKey = () => (FIELDS ? 'terrain-fields' : 'terrain-cliffs') + (AL ? (LOWQ ? '-alps-lo' : '-alps') : '') + (SCRUB ? '-scrub' : '');
@@ -1746,7 +1742,7 @@ export class World {
 
     // Rocks
     const rockGeo2 = hd ? rockGeoHD() : rockGeo();
-    const rockMat = hd ? Object.assign(worldUVMaterial({ map: this.tex.ground, normalMap: this.tex.groundN, normalScale: 0.55, scale: 0.3, roughness: 1, color: 0xcdc6ba }), { vertexColors: true, flatShading: true }) : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true });
+    const rockMat = hd ? Object.assign(worldUVMaterial({ map: this.tex.rock, normalMap: this.tex.rockN, normalScale: 0.9, scale: 0.3, roughness: 1, color: 0xcdc6ba }), { vertexColors: true, flatShading: true }) : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true });
     const rockCount = Math.round(190 * VEGETATION.rocks * clamp(areaOut, 1, 4)), rocksIn = Math.round(140 * VEGETATION.rocks * clamp(areaIn, 1, 4));
     if (!hd) rockMat.onBeforeCompile = this.landLit;
     this.rockMesh = new THREE.InstancedMesh(rockGeo2, rockMat, Math.max(1, rockCount));
@@ -2010,7 +2006,7 @@ export class World {
     const mats = {
       concrete: worldUVMaterial({ map: this.tex.concrete, normalMap: this.tex.concreteN, normalScale: 0.8, scale: 0.35 }),
       metal: worldUVMaterial({ map: this.tex.metal, normalMap: this.tex.metalN, normalScale: 0.9, scale: 0.4, roughness: 0.62, metalness: 0.35 }),
-      sand: worldUVMaterial({ map: this.tex.sandbag, scale: 0.9, roughness: 1 }),
+      sand: worldUVMaterial({ map: this.tex.sandbag, normalMap: this.tex.sandbagN, scale: 0.9, roughness: 1 }),
       wood: new THREE.MeshStandardMaterial({ color: 0xffffff, map: this.tex.crate, normalMap: this.tex.crateN, roughness: 0.88 }),
     };
     const m4 = new THREE.Matrix4(), col = new THREE.Color();

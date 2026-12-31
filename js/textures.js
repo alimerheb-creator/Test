@@ -1,6 +1,7 @@
 // Procedural canvas textures (albedo + normal maps) and a world-space UV material,
 // so the game ships without any image assets.
 import * as THREE from 'three';
+import { PHOTOS } from './photos.js';
 import { hash2 } from './util.js';
 
 // Tileable value noise with integer period p
@@ -80,85 +81,32 @@ export function setTextureSharpness(n) {
 
 const clamp255 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
 
-// hi: the high graphics settings get a ground texture of twice the resolution
-export function makeTextures(hi = false) {
+// The photographs (see photos.js), read in once while the game loads. big: how many pixels across they may be: less on
+// the lower settings, for the memory they take
+const photo = {};
+export async function loadPhotos(hi) {
+  const big = hi ? 1024 : 512;
+  await Promise.all(Object.keys(PHOTOS).map((k) => new Promise((done) => {
+    const im = new Image();
+    im.onload = () => {
+      let src = im;
+      if (im.width > big) { src = document.createElement('canvas'); src.width = src.height = big; src.getContext('2d').drawImage(im, 0, 0, big, big); }
+      photo[k] = src; done();
+    };
+    im.onerror = () => done();
+    im.src = PHOTOS[k];
+  })));
+}
+function photoTex(k, srgb = true) {
+  let src = photo[k];
+  if (!src) { src = document.createElement('canvas'); src.width = src.height = 4; const x = src.getContext('2d'); x.fillStyle = srgb ? '#c4c0b8' : '#8080ff'; x.fillRect(0, 0, 4, 4); }
+  return tex(src, srgb);
+}
+
+export function makeTextures() {
   const S = 256;
-
-  // Plaster: blotchy render with hairline cracks
-  const plasterH = heightField(S, (u, v, x, y) => {
-    let h = pfbm(u, v, 8, 5) * 0.6 + hash2(x, y) * 0.12;
-    if (Math.abs(pfbm(u, v, 6, 3) - 0.5) < 0.008) h -= 0.5;
-    return h;
-  });
-  const plaster = tex(canvasFrom(S, (x, y, o) => {
-    const u = x / S, v = y / S;
-    let b = 0.86 + (pfbm(u, v, 4, 5) - 0.5) * 0.16 + (hash2(x, y) - 0.5) * 0.05;
-    const stain = pfbm(u, v, 2, 3);
-    if (stain > 0.58) b -= (stain - 0.58) * 0.6;
-    if (plasterH[y * S + x] < 0) b -= 0.2;
-    o[0] = clamp255(b * 255); o[1] = clamp255(b * 247); o[2] = clamp255(b * 232);
-  }));
-  const plasterN = tex(normalCanvas(S, plasterH, 3.2), false);
-
-  // Concrete: formwork seams and air holes
-  const concreteH = heightField(S, (u, v, x, y) => {
-    let h = pfbm(u, v, 8, 4) * 0.4 + hash2(x + 9, y) * 0.1;
-    if (y % 64 < 2) h -= 0.35;
-    if (hash2(x, y + 77) > 0.994) h -= 0.6;
-    return h;
-  });
-  const concrete = tex(canvasFrom(S, (x, y, o) => {
-    const u = x / S, v = y / S;
-    let b = 0.74 + (pfbm(u, v, 4, 5) - 0.5) * 0.18 + (hash2(x + 9, y) - 0.5) * 0.07;
-    if (y % 64 < 2) b -= 0.1;
-    if (hash2(x, y + 77) > 0.994) b -= 0.25;
-    const c = clamp255(b * 255);
-    o[0] = c; o[1] = c * 0.99; o[2] = c * 0.96;
-  }));
-  const concreteN = tex(normalCanvas(S, concreteH, 3), false);
-
-  // Ground detail: soil grain, pebbles and small tufts (multiplies terrain vertex colours)
-  const G = hi ? 1024 : 512;
-  const groundH = heightField(G, (u, v, x, y) => {
-    let h = pfbm(u, v, 16, 5) * 0.8 + hash2(x, y) * 0.25;
-    const p = pnoise(u * 64, v * 64, 64);
-    if (p > 0.82) h += (p - 0.82) * 4;
-    return h;
-  });
-  const ground = tex(canvasFrom(G, (x, y, o) => {
-    const u = x / G, v = y / G;
-    let b = 0.8 + (pfbm(u, v, 8, 4) - 0.5) * 0.34 + (hash2(x, y) - 0.5) * 0.12;
-    const p = pnoise(u * 64, v * 64, 64);
-    if (p > 0.82) b += (p - 0.82) * 1.2;
-    const tint = pfbm(u, v, 4, 3);
-    o[0] = clamp255(b * 255 * (0.96 + tint * 0.08));
-    o[1] = clamp255(b * 255);
-    o[2] = clamp255(b * 255 * (1.02 - tint * 0.08));
-  }));
-  const groundN = tex(normalCanvas(G, groundH, 2.4), false);
-
-  const metal = tex(canvasFrom(S, (x, y, o) => {
-    const u = x / S, v = y / S;
-    const ridge = 0.84 + 0.16 * Math.sin(u * Math.PI * 2 * 24);
-    const b = ridge * (0.9 + (pfbm(u, v, 4, 4) - 0.5) * 0.2);
-    const rust = pfbm(u, v, 3, 4);
-    const r = rust > 0.62 ? (rust - 0.62) * 2.2 : 0;
-    o[0] = clamp255(b * 255 * (1 + r * 0.2));
-    o[1] = clamp255(b * 255 * (1 - r * 0.3));
-    o[2] = clamp255(b * 255 * (1 - r * 0.5));
-  }));
-  const metalN = tex(normalCanvas(S, heightField(S, (u) => Math.sin(u * Math.PI * 2 * 24) * 0.5), 1.2), false);
-
-  const sandbag = tex(canvasFrom(S, (x, y, o) => {
-    const u = x / S, v = y / S;
-    const rows = 4;
-    const ry = (v * rows) % 1;
-    const off = Math.floor(v * rows) % 2 ? 0.25 : 0;
-    const rx = ((u + off) * 2) % 1;
-    const bulge = Math.sin(ry * Math.PI) * Math.sin(rx * Math.PI);
-    const b = 0.55 + bulge * 0.4 + (hash2(x, y) - 0.5) * 0.1;
-    o[0] = clamp255(b * 200); o[1] = clamp255(b * 180); o[2] = clamp255(b * 135);
-  }));
+  const surf = {};
+  for (const k of Object.keys(PHOTOS)) surf[k] = photoTex(k, !k.endsWith('N'));
 
   // Radial glow for muzzle flashes and fire particles
   const glowCanvas = document.createElement('canvas');
@@ -215,26 +163,6 @@ export function makeTextures(hi = false) {
   const grass = new THREE.CanvasTexture(gc);
   grass.colorSpace = THREE.SRGBColorSpace;
 
-  // Crate side (one per face): planks with dark gaps, a raised frame round the edge and a diagonal brace, the grain
-  // running along each board
-  const CB = 22;
-  const crateAt = (x, y) => {
-    const edge = x < CB || x >= S - CB || y < CB || y >= S - CB;
-    const brace = Math.abs((x - CB) - (S - CB - y)) < CB * 0.75 && !edge;
-    const along = edge ? (x < CB || x >= S - CB ? y : x) : brace ? x + y : x;
-    const across = edge ? (x < CB || x >= S - CB ? x : y) : brace ? x - y : y;
-    const board = edge ? 9 : brace ? 7 : Math.floor(y / (S / 5));
-    const gap = !edge && !brace && (y % (S / 5) < 2);
-    const seam = edge && (Math.abs(x - y) < 1.5 || Math.abs(x - (S - 1 - y)) < 1.5) && (x < CB || x >= S - CB) !== (y < CB || y >= S - CB);
-    const grain = pfbm(along / S * 0.6 + board * 0.37, across / S * 6 + board * 1.3, 4, 4);
-    const h = gap || seam ? 0 : (edge ? 0.85 : brace ? 0.7 : 0.45) + (grain - 0.5) * 0.12;
-    const b = gap || seam ? 0.32 : 0.78 + (grain - 0.5) * 0.4 + (hash2(board, 17) - 0.5) * 0.14 + (edge || brace ? 0.04 : 0);
-    return [h, b];
-  };
-  const crateH = heightField(S, (u, v, x, y) => crateAt(x, y)[0]);
-  const crate = tex(canvasFrom(S, (x, y, o) => { const b = crateAt(x, y)[1]; o[0] = clamp255(b * 255); o[1] = clamp255(b * 226); o[2] = clamp255(b * 186); }));
-  const crateN = tex(normalCanvas(S, crateH, 5), false);
-
   // Grime for painted armour: mottled fading, streaks running down, and specks of chipped paint
   const grime = tex(canvasFrom(128, (x, y, o) => {
     const u = x / 128, v = y / 128;
@@ -243,7 +171,9 @@ export function makeTextures(hi = false) {
     o[0] = o[1] = o[2] = clamp255(b * 255);
   }), false);
 
-  return { plaster, plasterN, concrete, concreteN, ground, groundN, metal, metalN, sandbag, glow, smoke, grass, crate, crateN, grime };
+  // (the grass blades standing on the ground are `grass`; the photo of grassy ground is `turf`)
+  const { grass: turf, ...rest } = surf;
+  return { ...rest, turf, glow, smoke, grass, grime };
 }
 
 // Fine surface grain for the weapon in your hands (UVs in metres, one tile every 8 cm): bead-blasted steel with
@@ -291,7 +221,9 @@ export function camoTextures() {
 
 // MeshStandardMaterial whose texture coordinates come from world position (triplanar-lite),
 // so scaled instanced boxes keep a consistent texel density. Supports a matching normal map.
-export function worldUVMaterial({ map, normalMap = null, normalScale = 1, scale = 0.25, color = 0xffffff, roughness = 0.92, metalness = 0 }) {
+// brick: { map, normalMap, noise }: on upright faces the plaster has come off in places and the bricks show, with grime
+// running down the rest
+export function worldUVMaterial({ map, normalMap = null, normalScale = 1, scale = 0.25, color = 0xffffff, roughness = 0.92, metalness = 0, brick = null }) {
   const m = new THREE.MeshStandardMaterial({ map, color, roughness, metalness });
   if (normalMap) {
     m.normalMap = normalMap;
@@ -300,8 +232,9 @@ export function worldUVMaterial({ map, normalMap = null, normalScale = 1, scale 
   m.userData.uvScale = { value: scale };
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uvScale = m.userData.uvScale;
+    if (brick) { shader.uniforms.uBrick = { value: brick.map }; shader.uniforms.uBrickN = { value: brick.normalMap }; shader.uniforms.uNoise = { value: brick.noise }; }
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vWUv;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vWUv;' + (brick ? ' varying float vUpright;' : ''))
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec4 wuvP = vec4(transformed, 1.0);
         vec3 wuvN = normal;
@@ -311,20 +244,41 @@ export function worldUVMaterial({ map, normalMap = null, normalScale = 1, scale 
         #endif
         wuvP = modelMatrix * wuvP;
         wuvN = abs(normalize(mat3(modelMatrix) * wuvN + vec3(1e-5)));
-        vWUv = wuvN.x > 0.5 ? wuvP.zy : (wuvN.y > 0.5 ? wuvP.xz : wuvP.xy);`);
+        vWUv = wuvN.x > 0.5 ? wuvP.zy : (wuvN.y > 0.5 ? wuvP.xz : wuvP.xy);` + (brick ? ' vUpright = 1.0 - step(0.5, wuvN.y);' : ''));
     let frag = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vWUv;\nuniform float uvScale;')
       .replace('#include <map_fragment>', `
         vec4 sampledDiffuseColor = texture2D( map, vWUv * uvScale );
         diffuseColor *= sampledDiffuseColor;`);
+    if (brick) {
+      frag = frag
+        .replace('uniform float uvScale;', `uniform float uvScale; varying float vUpright; uniform sampler2D uBrick; uniform sampler2D uBrickN; uniform sampler2D uNoise;
+          float bN(vec2 p){ vec2 i = floor(p), f = p - i; return texture2D(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0).r; }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float bare = 0.0; vec2 bUv = vWUv * 0.36, bDx = dFdx(bUv), bDy = dFdy(bUv);
+          if (vUpright > 0.5) {
+            float big = bN(vWUv * 0.21 + 13.0), mid = bN(vWUv * 0.9 + 3.0), fine = bN(vWUv * 6.3) * 0.6 + bN(vWUv * 17.0) * 0.4;
+            float off = big * 0.62 + mid * 0.3 + fine * 0.16;
+            // rain-washed dirt in streaks, and darker toward the bigger patches
+            float run = bN(vec2(vWUv.x * 2.7, vWUv.y * 0.16 + 9.0)) * 0.65 + bN(vec2(vWUv.x * 9.0, vWUv.y * 0.35)) * 0.35;
+            diffuseColor.rgb *= mix(1.0, 0.62 + 0.38 * smoothstep(0.75, 0.35, run), 0.75);
+            bare = smoothstep(0.715, 0.735, off);
+            // the plaster's broken edge: a pale lip, and its shadow on the bricks just under it
+            diffuseColor.rgb *= 1.0 + 0.1 * smoothstep(0.69, 0.712, off) * (1.0 - bare);
+            if (bare > 0.0) {
+              vec3 bk = textureGrad(uBrick, bUv, bDx, bDy).rgb * (0.55 + 0.45 * smoothstep(0.725, 0.78, off));
+              diffuseColor.rgb = mix(diffuseColor.rgb, bk, bare);
+            }
+          }`);
+    }
     if (normalMap) {
       frag = frag
         .replace('#include <normal_fragment_begin>', 'vec2 wuvNm = vWUv * uvScale;\n' + THREE.ShaderChunk.normal_fragment_begin.replaceAll('vNormalMapUv', 'wuvNm'))
-        .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('vNormalMapUv', 'wuvNm'));
+        .replace('#include <normal_fragment_maps>', (brick ? THREE.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz', '(bare > 0.5 ? textureGrad(uBrickN, bUv, bDx, bDy) : texture2D(normalMap, wuvNm)).xyz') : THREE.ShaderChunk.normal_fragment_maps).replaceAll('vNormalMapUv', 'wuvNm'));
     }
     shader.fragmentShader = frag;
   };
-  m.customProgramCacheKey = () => (normalMap ? 'worlduv-n' : 'worlduv');
+  m.customProgramCacheKey = () => (normalMap ? 'worlduv-n' : 'worlduv') + (brick ? '-brick' : '');
   return m;
 }
 

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { DEFAULT_SETTINGS, BOT_NAMES, CLASS_ORDER, CLASSES, HQS, QUALITY, VEHICLES, ATMOSPHERE, RULES, VEGETATION, PLAY_HALF } from './config.js';
 import { Emitter, loadSettings, saveSettings, rand, clamp } from './util.js';
 import { World } from './world.js';
-import { weatherMaterial, setTextureSharpness } from './textures.js';
+import { weatherMaterial, setTextureSharpness, loadPhotos } from './textures.js';
 import { Buildings } from './buildings.js';
 import { Towers } from './towers.js';
 import { Weather } from './weather.js';
@@ -85,6 +85,7 @@ export class Game extends Emitter {
     const step = () => new Promise((r) => setTimeout(r, 0));
     progress(0.1, 'Surveying terrain');
     await step();
+    await loadPhotos(['high', 'ultra'].includes(this.qualityName()));
     this.world = new World(this);
     // weathered painted steel for mods' ships and vehicles (see textures.js)
     this.weatherMaterial = (m, o) => weatherMaterial(m, this.world.tex && this.world.tex.grime, o);
