@@ -135,6 +135,14 @@ branch**, pick this branch and the **/ (root)** folder, and save. The game then 
   - Engineer: VX-9 PDW, RPG-7V (wrecks tanks and walls)
   - Support: KR-250 LMG, supply crates (health and ammo), revives twice as fast
   - Recon: SR-338 bolt-action with a scope that auto-spots, C-4 charges
+- **Missiles you carry**: every class also takes a launcher on its back, picked on the deploy screen. The **STINGER**
+  looks for heat: aim it at a plane or helicopter, wait for LOCKED and the solid tone, and it chases its target by
+  itself (flares can fool it). The **KORNET** follows a laser: it flies to whatever is in your sight until it hits, and
+  two of them stop a tank. `4` or the **MISSILE** button takes one out, and again swaps to the other.
+- **Call in a car**: `H` or **CAR** drops an unarmed car by parachute where you stand: a Humvee, a pickup, a buggy or
+  a cargo truck. It can be switched off under SPECIAL OPTIONS.
+- **Keyboard and mouse everywhere**: also on iPads and Android tablets with one connected, with the controls you know
+  from Counter-Strike and Half-Life. Touch the screen to get the touch buttons back.
 - **The guns in your hands** are modelled in detail from the real guns' measurements: the carbine is an M4A1 with
   flat dark earth furniture, a front sight base, an A2 flash hider and a holographic sight; the PDW an MP7 with its
   magazine in the grip, the foregrip let down and a red dot; the LMG an M249 with its belt rising from the pouch
