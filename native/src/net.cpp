@@ -15,7 +15,7 @@ namespace net {
 static std::mutex mu;
 static std::deque<Msg> q;
 static std::atomic<int> nextId{1}, epoch{0};
-static void put(int ep, Msg m) { if (ep != epoch) return; std::lock_guard<std::mutex> g(mu); q.push_back(std::move(m)); }
+void put(int ep, Msg m) { if (ep != epoch) return; std::lock_guard<std::mutex> g(mu); q.push_back(std::move(m)); }
 bool next(Msg &m) { std::lock_guard<std::mutex> g(mu); if (q.empty()) return false; m = std::move(q.front()); q.pop_front(); return true; }
 
 #ifdef _WIN32
@@ -121,6 +121,18 @@ int ws(const std::string &url) {
 void wsSend(int id, const std::string &d, bool text) { auto i = socks.find(id); if (i == socks.end()) return; { std::lock_guard<std::mutex> g(i->second->m); i->second->out.push_back({text, d}); } i->second->cv.notify_all(); }
 void wsClose(int id, int code) { auto i = socks.find(id); if (i == socks.end()) return; { std::lock_guard<std::mutex> g(i->second->m); i->second->closing = true; i->second->code = code; } i->second->cv.notify_all(); socks.erase(i); }
 void reset() { epoch++; for (auto &s : socks) { { std::lock_guard<std::mutex> g(s.second->m); s.second->closing = true; } s.second->cv.notify_all(); } socks.clear(); std::lock_guard<std::mutex> g(mu); q.clear(); }
+#elif defined(__ANDROID__) || defined(SF_IOS)
+// phones: the system's own (phone_android.cpp, phone_ios.mm)
+void sysHttp(int ep, int id, const std::string &method, const std::string &url, const std::string &head, const std::string &body);
+void sysWs(int ep, int id, const std::string &url);
+void sysWsSend(int id, const std::string &d, bool text);
+void sysWsClose(int id, int code);
+void sysReset();
+int http(const std::string &method, const std::string &url, const std::string &head, const std::string &body) { int id = nextId++; sysHttp(epoch, id, method, url, head, body); return id; }
+int ws(const std::string &url) { int id = nextId++; sysWs(epoch, id, url); return id; }
+void wsSend(int id, const std::string &d, bool text) { sysWsSend(id, d, text); }
+void wsClose(int id, int code) { sysWsClose(id, code); }
+void reset() { epoch++; sysReset(); std::lock_guard<std::mutex> g(mu); q.clear(); }
 #else
 // (not on this system: every request fails, as with no connection)
 int http(const std::string &, const std::string &, const std::string &, const std::string &) { int id = nextId++; Msg m; m.kind = 2; m.id = id; put(epoch, m); return id; }

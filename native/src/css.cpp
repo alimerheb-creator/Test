@@ -1,4 +1,5 @@
 // Style sheets: reading them, and turning declarations into a Style
+#include "phone.h"
 #include "css.h"
 #include <algorithm>
 #include <cstdlib>
@@ -97,7 +98,7 @@ struct Calc {
       Str f(q, p - q);
       if (p >= e || *p != '(') return bad();
       p++;
-      if (f == "env") { while (p < e && *p != ')') p++; if (p < e) p++; Num n; n.l = Len::of(0); return n; }
+      if (f == "env") { const char *a = p; while (p < e && *p != ')') p++; Str w(a, p); if (p < e) p++; int k = w.find("inset-top") != Str::npos ? 0 : w.find("inset-right") != Str::npos ? 1 : w.find("inset-bottom") != Str::npos ? 2 : w.find("inset-left") != Str::npos ? 3 : -1; Num n; n.l = Len::of(k < 0 ? 0 : phone::inset[k]); return n; }
       Vec<Num> a;
       for (;;) { a.push_back(sum()); if (!a.back().ok) return bad(); sp(); if (p < e && *p == ',') { p++; continue; } if (p < e && *p == ')') p++; break; }
       if (f == "calc") return a[0];
@@ -813,8 +814,8 @@ bool mediaOk(const Str &q) {
       else if (n == "min-height") t = page::vh >= x;
       else if (n == "orientation") t = (v == "landscape") == (page::vw >= page::vh);
       else if (n == "prefers-reduced-motion") t = v == "no-preference";
-      else if (n == "hover" || n == "any-hover") t = v == "hover" || v.empty();
-      else if (n == "pointer" || n == "any-pointer") t = v == "fine" || v.empty();
+      else if (n == "hover" || n == "any-hover") t = phone::on ? v == "none" : v == "hover" || v.empty();
+      else if (n == "pointer" || n == "any-pointer") t = phone::on ? v == "coarse" || v.empty() : v == "fine" || v.empty();
       else if (n == "prefers-color-scheme") t = v == "dark";
       if (word.size() >= 3 && word.compare(word.size() - 3, 3, "not") == 0) t = !t;
       ok = ok && t;

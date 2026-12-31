@@ -9,6 +9,7 @@
 GLTable gl;
 static void(GLAPI_CALL *TexStorage2D)(GLenum, GLsizei, GLenum, GLsizei, GLsizei);
 static void(GLAPI_CALL *TexStorage3D)(GLenum, GLsizei, GLenum, GLsizei, GLsizei, GLsizei);
+static void(GLAPI_CALL *InvalidateFramebuffer)(GLenum, GLsizei, const GLenum *);
 static std::set<std::string> exts;
 
 bool loadGL() {
@@ -18,6 +19,7 @@ bool loadGL() {
 #undef F
   TexStorage2D = (decltype(TexStorage2D))SDL_GL_GetProcAddress("glTexStorage2D");
   TexStorage3D = (decltype(TexStorage3D))SDL_GL_GetProcAddress("glTexStorage3D");
+  InvalidateFramebuffer = (decltype(InvalidateFramebuffer))SDL_GL_GetProcAddress("glInvalidateFramebuffer");
   if (!ok) return false;
   GLint n = 0;
   gl.GetIntegerv(0x821D, &n);
@@ -94,6 +96,13 @@ void GLCanvas::present() {
     if (sc) gl.Enable(GLC::SCISSOR_TEST);
     gl.BindFramebuffer(GLC::DRAW_FRAMEBUFFER, drawFbo ? drawFbo : msfbo);
     gl.BindFramebuffer(GLC::READ_FRAMEBUFFER, readFbo ? readFbo : msfbo);
+  }
+  if (InvalidateFramebuffer && app::es) {
+    GLenum e[2] = {GLC::DEPTH_ATTACHMENT, GLC::STENCIL_ATTACHMENT};
+    GLuint own = samples ? msfbo : fbo;
+    if (drawFbo) gl.BindFramebuffer(GLC::DRAW_FRAMEBUFFER, own);
+    InvalidateFramebuffer(GLC::DRAW_FRAMEBUFFER, 2, e);
+    if (drawFbo) gl.BindFramebuffer(GLC::DRAW_FRAMEBUFFER, drawFbo);
   }
   gl.Flush();
 }
@@ -267,6 +276,18 @@ FN(param) {
   gl.GetIntegerv(e, v);
   if (e == GLC::VIEWPORT || e == GLC::SCISSOR_BOX) return num(v[a.i(1)]);
   return num(v[0]);
+}
+FN(es) { BEGIN; return truth(app::es); }
+// (what a phone needn't write back to memory at the end of a pass)
+FN(invalidateFramebuffer) {
+  BEGIN;
+  if (!app::es || !InvalidateFramebuffer) return undef();
+  auto l = a.nums(1);
+  GLenum e[16];
+  int n = 0;
+  for (double d : l) if (n < 16) e[n++] = (GLenum)d == 0x1800 ? GLC::COLOR_ATTACHMENT0 : (GLenum)d == 0x1801 ? GLC::DEPTH_ATTACHMENT : (GLenum)d == 0x1802 ? GLC::STENCIL_ATTACHMENT : (GLenum)d;
+  InvalidateFramebuffer((GLenum)a.i64(0), n, e);
+  return undef();
 }
 FN(hasExtension) { BEGIN; return truth(hasExt(a.str(0).c_str())); }
 
@@ -479,7 +500,7 @@ static Ret glOpen(void *, vm::Runtime &rt) {
   S(uniform3iv) S(uniform4iv) S(uniformMatrix2fv) S(uniformMatrix3fv) S(uniformMatrix4fv) S(vertexAttrib1fv) S(vertexAttrib2fv) S(vertexAttrib3fv) S(vertexAttrib4fv)
   S(clearBufferiv) S(clearBufferuiv) S(clearBufferfv) S(pixelStorei) S(texImage2D) S(texSubImage2D) S(texCanvas) S(texImage3D) S(texSubImage3D)
   S(compressedTexImage2D) S(compressedTexSubImage2D) S(texStorage2D) S(texStorage3D) S(readPixels) S(deleteSync) S(fenceSync) S(clearDepth) S(uniform1uiv)
-  api.fn("invalidateFramebuffer", nothing, x);
+  S(invalidateFramebuffer) S(es)
   api.fn("bindSampler", nothing, x);
 #define X(n, v) api.value(#n, (double)(uint32_t)(v));
 #include "gl_consts.inc"

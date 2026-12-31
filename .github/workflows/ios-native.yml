@@ -1,0 +1,108 @@
+# Builds the C++ version of the iPhone/iPad app on a Mac and commits it to ipa/SixthFrontNative.ipa. The .ipa is
+# unsigned, like the other one (see ios.yml). Hermes and SDL are kept between runs; the game itself is converted
+# and compiled afresh. Then it runs on the simulator, and what it reported goes to native/ios/test/.
+name: iOS app (C++)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/battlefield-6-game-2iu72e]
+    paths:
+      - 'native/**'
+      - '!native/ios/test/**'
+      - '.github/workflows/ios-native.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-15-intel
+    timeout-minutes: 170
+    env:
+      LIBS: ${{ github.workspace }}/native/build/libs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tools
+        run: |
+          npm install --no-audit --no-fund
+          for t in ninja cmake; do command -v $t || brew install $t; done
+          python3 -m pip install --break-system-packages pillow
+          xcodebuild -version
+      - uses: actions/cache/restore@v4
+        id: libs
+        with:
+          path: native/build/libs
+          key: ios-native-libs-${{ hashFiles('native/libs.sh') }}
+      - name: Hermes and SDL
+        if: steps.libs.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p native/ios/test
+          for k in host ios ios-sim; do bash native/libs.sh $k > native/ios/test/libs-$k.txt 2>&1 || { tail -60 native/ios/test/libs-$k.txt; exit 1; }; tail -3 native/ios/test/libs-$k.txt; rm native/ios/test/libs-$k.txt; done
+      - uses: actions/cache/save@v4
+        if: steps.libs.outputs.cache-hit != 'true'
+        with:
+          path: native/build/libs
+          key: ios-native-libs-${{ hashFiles('native/libs.sh') }}
+      - name: Build the app
+        run: |
+          set -o pipefail
+          mkdir -p native/ios/test
+          . native/build/libs/env.sh
+          { node native/build.mjs ios && bash native/ios/build-ipa.sh ios; } 2>&1 | tee native/ios/test/build-ios.txt | grep -v '^\['
+          rm native/ios/test/build-ios.txt
+      - name: Commit it to ipa/SixthFrontNative.ipa
+        run: |
+          cp native/build/SixthFrontNative.ipa ipa/SixthFrontNative.ipa
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ipa/SixthFrontNative.ipa
+          git commit -m "iOS app in C++ $(node -p "require('./package.json').version") [ios-only] [skip ci]"
+          for i in 1 2 3 4; do
+            git pull --rebase --autostash origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME" && exit 0
+            sleep $((i * 5))
+          done
+          exit 1
+      - name: Run it on an iPhone and an iPad simulator
+        run: |
+          set -o pipefail
+          . native/build/libs/env.sh
+          { node native/build.mjs ios-sim --quick && bash native/ios/build-ipa.sh ios-sim; } 2>&1 | tee native/ios/test/build-sim.txt | grep -v '^\['
+          rm native/ios/test/build-sim.txt
+          pick() { xcrun simctl list devices available -j | node -e 'const re=new RegExp(process.argv[1]);const d=JSON.parse(require("fs").readFileSync(0,"utf8")).devices;const all=Object.entries(d).filter(([k])=>k.includes("iOS")).flatMap(([,v])=>v);const p=all.find((x)=>re.test(x.name));console.log(p?p.udid:"")' "$1"; }
+          for kind in iphone ipad; do
+            if [ "$kind" = iphone ]; then DEV=$(pick '^iPhone \d+( Pro)?$'); else DEV=$(pick '^iPad (Pro|Air)'); fi
+            [ -n "$DEV" ] || { echo "no $kind simulator"; continue; }
+            xcrun simctl boot "$DEV"
+            xcrun simctl bootstatus "$DEV" -b
+            xcrun simctl install "$DEV" native/build/sim/SixthFront.app
+            SIMCTL_CHILD_SF_TEST="$PWD/native/ios/test.js" SIMCTL_CHILD_SF_STATS=1 xcrun simctl launch --console-pty "$DEV" com.sixthfront.nativegame > "native/ios/test/$kind.txt" 2>&1 &
+            sleep 60
+            xcrun simctl io "$DEV" screenshot --type=jpeg "native/ios/test/$kind-1.jpg"
+            sleep 90
+            xcrun simctl io "$DEV" screenshot --type=jpeg "native/ios/test/$kind-2.jpg"
+            cat "native/ios/test/$kind.txt"
+            cp ~/Library/Logs/DiagnosticReports/SixthFront*.ips "native/ios/test/$kind-crash.txt" 2>/dev/null || true
+            xcrun simctl shutdown "$DEV" || true
+          done
+      - name: Commit what happened to native/ios/test/
+        if: always()
+        run: |
+          [ -d native/ios/test ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for f in native/ios/test/*.txt; do [ -f "$f" ] && { tail -c 200000 "$f" > t.tmp; mv t.tmp "$f"; }; done
+          git add -A native/ios/test
+          git diff --cached --quiet && exit 0
+          git commit -m "iOS C++ test $(node -p "require('./package.json').version") [ios-only] [skip ci]"
+          for i in 1 2 3 4; do
+            git pull --rebase --autostash origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME" && exit 0
+            sleep $((i * 5))
+          done

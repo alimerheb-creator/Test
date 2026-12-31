@@ -386,6 +386,13 @@
       WEBGL_debug_renderer_info: { UNMASKED_VENDOR_WEBGL: 0x9245, UNMASKED_RENDERER_WEBGL: 0x9246 },
       WEBGL_lose_context: { loseContext() {}, restoreContext() {} },
     };
+    if (g.es()) {
+      const has = (k) => g.hasExtension(k);
+      if (!has('GL_EXT_color_buffer_float')) delete E.EXT_color_buffer_float;
+      if (!has('GL_EXT_color_buffer_float') && !has('GL_EXT_color_buffer_half_float')) delete E.EXT_color_buffer_half_float;
+      if (!has('GL_OES_texture_float_linear')) delete E.OES_texture_float_linear;
+      if (!has('GL_EXT_float_blend')) delete E.EXT_float_blend;
+    }
     if (!g.hasExtension('GL_EXT_texture_filter_anisotropic') && !g.hasExtension('GL_ARB_texture_filter_anisotropic')) delete E.EXT_texture_filter_anisotropic;
     if (!g.hasExtension('GL_EXT_texture_compression_s3tc')) delete E.WEBGL_compressed_texture_s3tc;
     g.getExtension = (k) => (E[k] === 1 ? (E[k] = {}) : E[k] || null);
@@ -461,7 +468,13 @@
   def(G, 'innerWidth', () => n.view(0)); def(G, 'innerHeight', () => n.view(1)); def(G, 'outerWidth', () => n.view(0)); def(G, 'outerHeight', () => n.view(1)); def(G, 'devicePixelRatio', () => n.view(2));
   G.scrollX = G.scrollY = 0; G.scrollTo = () => {};
   G.screen = { get width() { return n.view(0); }, get height() { return n.view(1); }, get availWidth() { return n.view(0); }, get availHeight() { return n.view(1); }, orientation: { type: 'landscape-primary', angle: 0, lock: () => Promise.reject(new Error('no')), addEventListener() {} } };
-  G.navigator = { userAgent: 'Mozilla/5.0 (' + n.os() + ') SixthFrontNative Chrome/130', platform: n.os(), language: 'en-US', languages: ['en-US'], maxTouchPoints: 0, hardwareConcurrency: n.cores(), onLine: true, vibrate: () => false, getGamepads: () => [], clipboard: { writeText: (t) => { n.clip(String(t)); return Promise.resolve(); }, readText: () => Promise.resolve(n.clip()) } };
+  G.navigator = { userAgent: 'Mozilla/5.0 (' + n.os() + ') SixthFrontNative Chrome/130', platform: n.os(), language: 'en-US', languages: ['en-US'], maxTouchPoints: n.touch() ? 5 : 0, hardwareConcurrency: n.cores(), onLine: true, vibrate: (p) => n.vibrate(p), getGamepads: () => [], clipboard: { writeText: (t) => { n.clip(String(t)); return Promise.resolve(); }, readText: () => Promise.resolve(n.clip()) } };
+  if (n.touch()) {
+    G.ontouchstart = null;
+    // the motion sensor, as the iPhone app hands it over
+    G.webkit = { messageHandlers: { sfmotion: { postMessage: (m) => n.tilt(m === 'start') } } };
+    G.__tilt = (x, y, z, a) => { if (G.__sfMotion) G.__sfMotion(x, y, z, a); };
+  }
   G.location = { href: 'https://sixthfront.local/', origin: 'https://sixthfront.local', protocol: 'https:', host: 'sixthfront.local', hostname: 'sixthfront.local', pathname: '/', search: n.args(), hash: '', reload: () => n.reload(), replace() {}, assign() {}, toString() { return this.href; } };
   G.history = { replaceState() {}, pushState() {}, back() {}, state: null, length: 1 };
   G.matchMedia = (q) => ({ media: q, get matches() { return n.mediaOk(q); }, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null });
@@ -601,6 +614,9 @@
   // ---- from C++: the mouse, keys and window
   let downEl = null;
   const mouse = (type, el, x, y, btn, btns, mods, mx, my, o) => { const e = new Event(type, { bubbles: true, cancelable: true }); e.isTrusted = true; e.clientX = e.pageX = e.x = e.screenX = x; e.clientY = e.pageY = e.y = e.screenY = y; e.offsetX = x; e.offsetY = y; e.button = btn; e.buttons = btns; e.movementX = mx; e.movementY = my; e.ctrlKey = !!(mods & 1); e.shiftKey = !!(mods & 2); e.altKey = !!(mods & 4); e.metaKey = false; e.pointerId = 1; e.pointerType = 'mouse'; e.isPrimary = true; e.detail = 1; if (o) Object.assign(e, o); el.dispatchEvent(e); return e; };
+  let picking = null;  // (a phone's file chooser answers later)
+  const picked = (b, name) => { b._files = [new G.File([n.pickRead()], name)]; b.dispatchEvent(new Event('change', { bubbles: true })); };
+  G.__picked = (name) => { const b = picking; picking = null; if (b) picked(b, name); };
   // what a click does by itself
   function after(el, e) {
     if (e.defaultPrevented) return;
@@ -609,7 +625,7 @@
     const b = el.closest('button,input');
     if (!b || b.disabled) return;
     if (b.tagName === 'INPUT' && b.type === 'checkbox') { b.checked = !b.checked; b.dispatchEvent(new Event('input', { bubbles: true })); b.dispatchEvent(new Event('change', { bubbles: true })); return; }
-    if (b.tagName === 'INPUT' && b.type === 'file') { const f = n.pick(b.accept || ''); if (f) { const d = n.pickRead(); b._files = [new G.File([d], f)]; b.dispatchEvent(new Event('change', { bubbles: true })); } return; }
+    if (b.tagName === 'INPUT' && b.type === 'file') { const f = n.pick(b.accept || ''); if (f === true) picking = b; else if (f) picked(b, f); return; }
     const form = b.closest('form');
     if (form && b.tagName === 'BUTTON' && b.type !== 'button') { const s = new Event('submit', { bubbles: true, cancelable: true }); s.submitter = b; form.dispatchEvent(s); }
   }
@@ -629,6 +645,22 @@
     if (type === 'mousemove') mouse('pointermove', el, x, y, btn, btns, mods, mx, my);
     return mouse(type, el, x, y, btn, btns, mods, mx, my).defaultPrevented;
   };
+  // a finger: true if the game took it (it's then not a tap or a drag of the page)
+  const fingers = new Map();
+  G.__touch = (type, id, finger, x, y) => {
+    let t = fingers.get(finger);
+    if (type === 'touchstart') fingers.set(finger, t = { identifier: finger, target: wrap(id) || D.body, force: 1, radiusX: 8, radiusY: 8 });
+    if (!t) return false;
+    t.clientX = t.pageX = t.screenX = x; t.clientY = t.pageY = t.screenY = y;
+    if (type === 'touchend') fingers.delete(finger);
+    const e = new Event(type, { bubbles: true, cancelable: true });
+    e.isTrusted = true; e.ctrlKey = e.shiftKey = e.altKey = e.metaKey = false;
+    e.changedTouches = [t]; e.touches = [...fingers.values()]; e.targetTouches = e.touches.filter((q) => q.target === t.target);
+    t.target.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  // the phone's back button: true if there's nothing left to go back from
+  G.__back = () => { const g = G.__game; return !g || !g.onBack || g.onBack() === 'exit'; };
   G.__wheel = (id, x, y, dx, dy, mods) => mouse('wheel', wrap(id) || D.documentElement, x, y, 0, 0, mods, 0, 0, { deltaX: dx, deltaY: dy, deltaMode: 0 }).defaultPrevented;
   G.__hover = (a, b) => { const A = wrap(a), B = wrap(b); if (A) { for (let p = A; p && p._i && !(B && n.dHas(p._i, B._i)); p = p.parentElement) p.dispatchEvent(new Event('mouseleave')); } if (B) for (let p = B; p && p._i && !(A && n.dHas(p._i, A._i)); p = p.parentElement) p.dispatchEvent(new Event('mouseenter')); };
   G.__key = (type, code, key, mods, rep) => { const e = new Event(type, { bubbles: true, cancelable: true }); e.isTrusted = true; e.code = code; e.key = key; e.ctrlKey = !!(mods & 1); e.shiftKey = !!(mods & 2); e.altKey = !!(mods & 4); e.metaKey = false; e.repeat = !!rep; e.keyCode = 0; (wrap(n.dFocus()) || D.body).dispatchEvent(e); if (type === 'keydown' && key === 'Enter' && !e.defaultPrevented) { const f = wrap(n.dFocus()); if (f && f.tagName === 'INPUT') { if (f._typed) { f._typed = false; f.dispatchEvent(new Event('change', { bubbles: true })); } const m = f.closest('form'); if (m) m.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); } } return e.defaultPrevented; };

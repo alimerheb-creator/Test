@@ -1,5 +1,7 @@
 // Sixth Front, native: the window, input, saves, and the loop that runs the converted game.
+#if !defined(__ANDROID__) && !defined(SF_IOS)
 #define SDL_MAIN_HANDLED
+#endif
 #include <SDL.h>
 #include <algorithm>
 #include <cstdarg>
@@ -11,6 +13,7 @@
 #include "css.h"
 #include "js.h"
 #include "net.h"
+#include "phone.h"
 #include "platform.h"
 #include "hermes/VM/StaticHUtils.h"
 #include "hermes/VM/static_h.h"
@@ -19,6 +22,9 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <commdlg.h>
+#endif
+#ifdef __ANDROID__
+#include <android/log.h>
 #endif
 
 extern "C" { SHUnit *sh_export_page(void); SHUnit *sh_export_sixth(void); extern const unsigned char sf_pack[], sf_pack_end[]; }
@@ -34,7 +40,12 @@ namespace app {
 SDL_Window *window = nullptr;
 int winW = 1280, winH = 720;
 float scale = 1;
-bool es = false, reload = false, quitting = false;
+#ifdef SF_GLES
+bool es = true;
+#else
+bool es = false;
+#endif
+bool reload = false, quitting = false;
 static std::vector<SDL_GLContext> ctxs;
 static int curCtx = -1;
 static bool noVsync = false;
@@ -91,11 +102,27 @@ void log(const char *fmt, ...) {
   va_end(a);
   static FILE *f = [] { std::string p = dataDir() + "log.txt"; return fopen(p.c_str(), "w"); }();
   if (f) { fprintf(f, "%8.1f %s\n", now() / 1000, b); fflush(f); }
+#ifdef __ANDROID__
+  __android_log_print(ANDROID_LOG_INFO, "SixthFront", "%s", b);
+#else
   fprintf(stderr, "%s\n", b);
+#endif
 }
-void useContext(int c) { if (c == curCtx) return; SDL_GL_MakeCurrent(window, ctxs[c]); curCtx = c; }
+void useContext(int c) {
+  if (c == curCtx) return;
+#ifdef SF_IOS
+  phone::useContext(c);
+#else
+  SDL_GL_MakeCurrent(window, ctxs[c]);
+#endif
+  curCtx = c;
+}
 int newContext() {
   useContext(0);
+#ifdef SF_IOS
+  ctxs.push_back(nullptr);
+  return phone::newContext();
+#endif
   SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
   SDL_GLContext g = SDL_GL_CreateContext(window);
   if (!g) { log("no second graphics context: %s", SDL_GetError()); return 0; }
@@ -105,7 +132,7 @@ int newContext() {
   useContext(0);
   return (int)ctxs.size() - 1;
 }
-static void dropContexts() { useContext(0); while (ctxs.size() > 1) { SDL_GL_DeleteContext(ctxs.back()); ctxs.pop_back(); } }
+static void dropContexts() { useContext(0); phone::dropContexts(); while (ctxs.size() > 1) { if (ctxs.back()) SDL_GL_DeleteContext(ctxs.back()); ctxs.pop_back(); } }
 static void measure() {
   int w, h, dw, dh;
   SDL_GetWindowSize(window, &w, &h);
@@ -114,11 +141,14 @@ static void measure() {
   float s = 1;
   if (const char *e = SDL_getenv("SF_SCALE")) s = (float)atof(e);
   else { float dpi = 96; if (SDL_GetDisplayDPI(SDL_GetWindowDisplayIndex(window), nullptr, &dpi, nullptr) == 0) s = std::round(dpi / 96 * 4) / 4; }
-#ifndef _WIN32
+#if defined(__ANDROID__)
+  { float dpi = 0; if (SDL_GetDisplayDPI(0, &dpi, nullptr, nullptr) == 0 && dpi > 0) s = dpi / 160; }
+#elif !defined(_WIN32)
   if (!SDL_getenv("SF_SCALE")) s = (float)dw / std::max(1, w);
 #endif
-  // (a small window still has to hold the menus)
-  scale = std::min(std::max(1.f, s), std::max(0.5f, (float)winH / 480));
+  // (a small window still has to hold the menus; a phone's page is made for its size)
+  scale = phone::on ? std::max(1.f, s) : std::min(std::max(1.f, s), std::max(0.5f, (float)winH / 480));
+  phone::measure();
   page::vw = std::round(winW / scale); page::vh = std::round(winH / scale);
 }
 }  // namespace app
@@ -205,7 +235,7 @@ FN(hOs) {
 #ifdef _WIN32
   return str(rt, "Windows NT 10.0; Win64; x64");
 #else
-  return str(rt, "X11; Linux x86_64");
+  return str(rt, phone::on ? phone::os() : "X11; Linux x86_64");
 #endif
 }
 FN(hCores) { (void)rt; return num(SDL_GetCPUCount()); }
@@ -232,8 +262,20 @@ FN(hPick) {
   if (!app::readDisk(p, picked)) return nul();
   return str(rt, std::filesystem::path(f).filename().u8string());
 #else
-  return nul();
+  return truth(phone::pick());  // (true: it comes later, see __picked)
 #endif
+}
+FN(hTouch) { (void)rt; return truth(phone::on); }
+FN(hVibrate) { Args a(rt); std::vector<int> ms; if (a.v(0).isNumber()) ms.push_back(a.i(0)); else for (double d : a.nums(0)) ms.push_back((int)d); if (phone::on) phone::vibrate(ms); return truth(phone::on); }
+// which way is up, from the motion sensor, while the game wants it
+SDL_Sensor *tilt = nullptr;
+FN(hTilt) {
+  Args a(rt);
+  if (!a.b(0)) { if (tilt) SDL_SensorClose(tilt); tilt = nullptr; return undef(); }
+  if (tilt || SDL_InitSubSystem(SDL_INIT_SENSOR) != 0) return undef();
+  for (int i = 0; i < SDL_NumSensors() && !tilt; i++) if (SDL_SensorGetDeviceType(i) == SDL_SENSOR_ACCEL) tilt = SDL_SensorOpen(i);
+  if (!tilt) app::log("no motion sensor: %s", SDL_GetError());
+  return undef();
 }
 FN(hPickRead) { return buffer(rt, picked.data(), picked.size()); }
 net::Msg msg;
@@ -252,7 +294,7 @@ void installHost(vm::Runtime &rt) {
   Api n(rt, "__n");
   n.fn("log", hLog); n.fn("now", hNow); n.fn("lock", hLock); n.fn("locked", hLocked); n.fn("full", hFull); n.fn("hidden", hHidden); n.fn("view", hView); n.fn("os", hOs); n.fn("cores", hCores); n.fn("args", hArgs); n.fn("reload", hReload); n.fn("browse", hBrowse); n.fn("clip", hClip);
   n.fn("random", hRandom); n.fn("enc", hEnc); n.fn("dec", hDec); n.fn("file", hFile); n.fn("sGet", sGet); n.fn("sSet", sSet); n.fn("sKeys", sKeys); n.fn("pick", hPick); n.fn("pickRead", hPickRead); n.fn("http", hHttp); n.fn("ws", hWs); n.fn("wsSend", hWsSend); n.fn("wsClose", hWsClose);
-  n.fn("netNext", netNext); n.fn("netId", netId); n.fn("netStatus", netStatus); n.fn("netHead", netHead); n.fn("netBody", netBody); n.fn("shot", hShot); n.fn("quit", hQuit);
+  n.fn("netNext", netNext); n.fn("netId", netId); n.fn("netStatus", netStatus); n.fn("netHead", netHead); n.fn("netBody", netBody); n.fn("shot", hShot); n.fn("quit", hQuit); n.fn("touch", hTouch); n.fn("vibrate", hVibrate); n.fn("tilt", hTilt);
 }
 
 // ---- input
@@ -335,16 +377,167 @@ bool editKey(Node *n, const SDL_Keysym &k) {
     default: return false;
   }
 }
+// a mouse button (or a tap) at mx, my
+void button(bool down, int b, int held) {
+  if (page::openSelect) {
+    if (!down) return;
+    float x, y, w, rh;
+    int n;
+    Node *s = page::openSelect;
+    if (page::openRect(x, y, w, rh, n) && mx >= x && mx < x + w && my >= y && my < y + rh * n) { Str v; if (page::pickOpen((int)((my - y) / rh), v) && v != s->value) { s->value = v; s->valueSet = true; page::openSelect = nullptr; page::dirtyLayout(s); call("__input", {s->id, true}); } }
+    page::openSelect = nullptr;
+    return;
+  }
+  Node *n = page::hover;
+  if (n) n->wrapped = true;
+  int id = n ? n->id : 0;
+  if (b == 0) page::setActive(down ? n : nullptr);
+  bool stop = call("__mouse", {down ? "mousedown" : "mouseup", id, mx, my, b, held, modsNow(), 0, 0});
+  n = page::node(id);
+  if (!down && slidingId) { if (Node *q = page::node(slidingId)) slide(q, true); slidingId = 0; }
+  if (down && b == 0 && !stop && n && !n->disabled && !locked) {
+    if (n->tag == page::tagSelect) { page::openSelect = n; page::openHot = -1; }
+    if (isType(n, "range")) { slidingId = id; slide(n, false); }
+    if (typing(n)) n->caret = (int)n->value.size();
+  }
+}
+
+// ---- fingers. Each touch goes to the game first (the stick, the look area and the buttons take theirs); one the game
+// doesn't take works the page: a tap clicks, a drag scrolls (and glides on when let go) or moves a slider
+struct Finger { SDL_FingerID sid; int id; };
+std::vector<Finger> fingers;
+struct { int id = 0; bool scroll = false; int slider = 0; float x0 = 0, y0 = 0, x = 0, y = 0, vx = 0, vy = 0; double t = 0; int over = 0; } tap;
+bool scrollFrom(int id, float dx, float dy) {
+  bool any = false;
+  if (page::openSelect) return false;
+  if (dy != 0) for (Node *p = page::node(id); p; p = p->parent) if (p->tag && page::scrollBy(p, 0, dy)) { any = true; break; }
+  if (dx != 0) for (Node *p = page::node(id); p; p = p->parent) if (p->tag && page::scrollBy(p, dx, 0)) { any = true; break; }
+  return any;
+}
+void finger(Uint32 type, const SDL_TouchFingerEvent &f) {
+  float x = f.x * page::vw, y = f.y * page::vh;
+  auto it = std::find_if(fingers.begin(), fingers.end(), [&](const Finger &q) { return q.sid == f.fingerId; });
+  double t = app::now();
+  if (type == SDL_FINGERDOWN) {
+    static int next = 1;
+    if (it != fingers.end()) return;
+    int id = next++;
+    fingers.push_back({f.fingerId, id});
+    Node *n = page::hit(x, y);
+    if (n) n->wrapped = true;
+    int over = n ? n->id : 0;
+    if (page::openSelect ? false : call("__touch", {"touchstart", over, id, x, y})) return;
+    if (tap.id) return;
+    tap = {};
+    tap.id = id; tap.x0 = tap.x = x; tap.y0 = tap.y = y; tap.t = t; tap.over = over;
+    if (!page::openSelect && (n = page::node(over))) { page::setActive(n); if (isType(n, "range") && !n->disabled) tap.slider = over; }
+    return;
+  }
+  if (it == fingers.end()) return;
+  int id = it->id;
+  if (type == SDL_FINGERMOTION) {
+    call("__touch", {"touchmove", 0, id, x, y});
+    if (id != tap.id) return;
+    float dx = x - tap.x, dy = y - tap.y;
+    if (!tap.scroll && !slidingId) {
+      if (std::hypot(x - tap.x0, y - tap.y0) < 8) return;
+      page::setActive(nullptr);
+      if (tap.slider && std::fabs(x - tap.x0) > std::fabs(y - tap.y0)) slidingId = tap.slider; else tap.scroll = true;
+    }
+    mx = x; my = y;
+    if (slidingId) { if (Node *n = page::node(slidingId)) slide(n, false); }
+    else {
+      scrollFrom(tap.over, -dx, -dy);
+      float dt = (float)std::max(1.0, t - tap.t), k = std::min(1.f, dt / 40);
+      tap.vx += (dx / dt - tap.vx) * k; tap.vy += (dy / dt - tap.vy) * k;
+    }
+    tap.x = x; tap.y = y; tap.t = t;
+    return;
+  }
+  fingers.erase(it);
+  call("__touch", {"touchend", 0, id, x, y});
+  if (id != tap.id) return;
+  page::setActive(nullptr);
+  if (slidingId) { if (Node *n = page::node(slidingId)) slide(n, true); slidingId = 0; }
+  else if (!tap.scroll) {
+    mx = tap.x0; my = tap.y0;
+    if (!page::openSelect) hover();
+    bool open = page::openSelect != nullptr;
+    button(true, 0, 1);
+    if (!open) button(false, 0, 0);
+    if (typing(page::focus)) SDL_StartTextInput();
+  }
+  if (!tap.scroll || t - tap.t > 80) tap.vx = tap.vy = 0;
+  tap.id = 0; tap.t = t;
+}
+void glide() {
+  if (tap.id || (tap.vx == 0 && tap.vy == 0)) return;
+  double t = app::now(), dt = std::min(50.0, t - tap.t);
+  tap.t = t;
+  if (!scrollFrom(tap.over, -tap.vx * (float)dt, -tap.vy * (float)dt)) tap.vx = tap.vy = 0;
+  float k = std::exp(-(float)dt / 325);
+  tap.vx *= k; tap.vy *= k;
+  if (std::fabs(tap.vx) + std::fabs(tap.vy) < 0.02f) tap.vx = tap.vy = 0;
+}
+// the phone's keyboard is there while something is being typed in
+void keyboard() {
+  Node *n = typing(page::focus) ? page::focus : nullptr;
+  static int was = 0;
+  int id = n ? n->id : 0;
+  if (id == was) return;
+  was = id;
+  if (!n) { SDL_StopTextInput(); return; }
+  float x, y, w, h;
+  page::rect(n, x, y, w, h);
+  int ww = 1, wh = 1;
+  SDL_GetWindowSize(app::window, &ww, &wh);
+  SDL_Rect r{(int)(x * ww / page::vw), (int)(y * wh / page::vh), (int)(w * ww / page::vw), (int)(h * wh / page::vh)};
+  SDL_SetTextInputRect(&r);
+  SDL_StartTextInput();
+}
+// the app goes out of sight, or comes back: the system asks for this at once
+void away(bool gone) {
+  if (gone == hiddenNow) return;
+  hiddenNow = gone;
+  call("__win", {"visibilitychange"});
+  if (gone) { call("__win", {"pagehide"}); flushSaves(); }
+}
+int SDLCALL watch(void *, SDL_Event *e) {
+  if (e->type == SDL_APP_WILLENTERBACKGROUND && rtp) away(true);
+  if (e->type == SDL_APP_TERMINATING) app::quitting = true;
+  return 1;
+}
+
 int buttons(Uint32 s) { return (s & SDL_BUTTON_LMASK ? 1 : 0) | (s & SDL_BUTTON_RMASK ? 2 : 0) | (s & SDL_BUTTON_MMASK ? 4 : 0); }
 void event(const SDL_Event &e) {
   static int mw = 1, mh = 1;
   float k = 1;
+  if (phone::on && ((e.type >= SDL_MOUSEMOTION && e.type <= SDL_MOUSEBUTTONUP) && e.motion.which == SDL_TOUCH_MOUSEID)) return;
   auto place = [&](int x, int y) { SDL_GetWindowSize(app::window, &mw, &mh); mx = (float)x * app::winW / mw / app::scale; my = (float)y * app::winH / mh / app::scale; };
   auto lockGone = [&] { if (lockChanged) { lockChanged = false; call("__win", {"pointerlockchange"}); } };
   switch (e.type) {
     case SDL_QUIT: app::quitting = true; break;
+    case SDL_FINGERDOWN: case SDL_FINGERUP: case SDL_FINGERMOTION: if (phone::on) finger(e.type, e.tfinger); break;
+    case SDL_APP_DIDENTERFOREGROUND: away(false); break;
+    case SDL_RENDER_DEVICE_RESET: app::log("the graphics were reset"); app::quitting = true; break;
+    case SDL_DROPFILE: {
+      std::string p = e.drop.file ? e.drop.file : "";
+      SDL_free(e.drop.file);
+      if (app::readDisk(p, picked)) call("__picked", {std::filesystem::u8path(p).filename().u8string()});
+      break;
+    }
+    case SDL_SENSORUPDATE: {
+      static float up[3] = {0, 0, 0};
+      for (int i = 0; i < 3; i++) up[i] += (e.sensor.data[i] - up[i]) * 0.25f;
+      float l = std::sqrt(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
+      if (l < 1) break;
+      auto o = SDL_GetDisplayOrientation(0);
+      call("__tilt", {up[0] / l, up[1] / l, up[2] / l, o == SDL_ORIENTATION_LANDSCAPE ? 90 : o == SDL_ORIENTATION_LANDSCAPE_FLIPPED ? 270 : o == SDL_ORIENTATION_PORTRAIT_FLIPPED ? 180 : 0});
+      break;
+    }
     case SDL_WINDOWEVENT:
       if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED || e.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED) { app::measure(); page::restyleAll(); call("__win", {"resize"}); }
+      if (phone::on) break;  // (a phone says when the app goes: SDL_APP_...)
       if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) { setLock(false); lockGone(); call("__win", {"blur"}); }
       if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) call("__win", {"focus"});
       if (e.window.event == SDL_WINDOWEVENT_MINIMIZED && !hiddenNow) { hiddenNow = true; call("__win", {"visibilitychange"}); }
@@ -361,28 +554,7 @@ void event(const SDL_Event &e) {
     case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP: {
       bool down = e.type == SDL_MOUSEBUTTONDOWN;
       if (!locked) { place(e.button.x, e.button.y); hover(); }
-      if (page::openSelect) {
-        if (!down) break;
-        float x, y, w, rh;
-        int n;
-        Node *s = page::openSelect;
-        if (page::openRect(x, y, w, rh, n) && mx >= x && mx < x + w && my >= y && my < y + rh * n) { Str v; if (page::pickOpen((int)((my - y) / rh), v) && v != s->value) { s->value = v; s->valueSet = true; page::openSelect = nullptr; page::dirtyLayout(s); call("__input", {s->id, true}); } }
-        page::openSelect = nullptr;
-        break;
-      }
-      Node *n = page::hover;
-      int b = e.button.button == SDL_BUTTON_LEFT ? 0 : e.button.button == SDL_BUTTON_RIGHT ? 2 : e.button.button == SDL_BUTTON_MIDDLE ? 1 : e.button.button - 1;
-      if (n) n->wrapped = true;
-      int id = n ? n->id : 0;
-      if (b == 0) page::setActive(down ? n : nullptr);
-      bool stop = call("__mouse", {down ? "mousedown" : "mouseup", id, mx, my, b, buttons(SDL_GetMouseState(nullptr, nullptr)), modsNow(), 0, 0});
-      n = page::node(id);
-      if (!down && slidingId) { if (Node *q = page::node(slidingId)) slide(q, true); slidingId = 0; }
-      if (down && b == 0 && !stop && n && !n->disabled && !locked) {
-        if (n->tag == page::tagSelect) { page::openSelect = n; page::openHot = -1; }
-        if (isType(n, "range")) { slidingId = id; slide(n, false); }
-        if (typing(n)) n->caret = (int)n->value.size();
-      }
+      button(down, e.button.button == SDL_BUTTON_LEFT ? 0 : e.button.button == SDL_BUTTON_RIGHT ? 2 : e.button.button == SDL_BUTTON_MIDDLE ? 1 : e.button.button - 1, buttons(SDL_GetMouseState(nullptr, nullptr)));
       break;
     }
     case SDL_MOUSEWHEEL: {
@@ -399,6 +571,12 @@ void event(const SDL_Event &e) {
       if (down && e.key.keysym.sym == SDLK_ESCAPE && page::openSelect) { page::openSelect = nullptr; break; }
       // as in a browser: Escape first gives the mouse back
       if (down && e.key.keysym.sym == SDLK_ESCAPE && locked) { setLock(false); lockGone(); break; }
+      if (e.key.keysym.sym == SDLK_AC_BACK) {  // the phone's back button
+        if (!down) break;
+        if (page::openSelect) page::openSelect = nullptr;
+        else if (call("__back", {})) app::quitting = true;
+        break;
+      }
       std::string code, key;
       keyNames(e.key.keysym, code, key);
       if (code.empty()) break;
@@ -415,7 +593,7 @@ void event(const SDL_Event &e) {
 // ---- a picture of the window, for tests
 void shoot(const std::string &path) {
   std::vector<uint8_t> p((size_t)app::winW * app::winH * 4);
-  gl.BindFramebuffer(GLC::FRAMEBUFFER, 0);
+  gl.BindFramebuffer(GLC::FRAMEBUFFER, phone::screen());
   gl.PixelStorei(GLC::PACK_ALIGNMENT, 4);
   gl.ReadPixels(0, 0, app::winW, app::winH, GLC::RGBA, GLC::UNSIGNED_BYTE, p.data());
   std::string o = "P6\n" + std::to_string(app::winW) + " " + std::to_string(app::winH) + "\n255\n";
@@ -429,7 +607,7 @@ void drawPage(double now) {
   glPresentAll();
   canvasFilters();
   app::useContext(0);
-  gl.BindFramebuffer(GLC::FRAMEBUFFER, 0);
+  gl.BindFramebuffer(GLC::FRAMEBUFFER, phone::screen());
   gl.Viewport(0, 0, app::winW, app::winH);
   gl.Disable(GLC::SCISSOR_TEST);
   gl.ColorMask(true, true, true, true);
@@ -486,10 +664,19 @@ int main(int, char **) {
   SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
   SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
   SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_MODE_WARP, "0");
+  SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+  SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+  SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+  SDL_SetHint(SDL_HINT_IOS_HIDE_HOME_INDICATOR, "2");
+  SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0");
+  SDL_SetHint(SDL_HINT_AUDIO_CATEGORY, "playback");
+#if !defined(__ANDROID__) && !defined(SF_IOS)
+  if (phone::on) SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "1");
+#endif
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Sixth Front", SDL_GetError(), nullptr); return 1; }
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, app::es ? SDL_GL_CONTEXT_PROFILE_ES : SDL_GL_CONTEXT_PROFILE_CORE);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, app::es ? 0 : 3);
   SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
   SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
   SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
@@ -498,6 +685,9 @@ int main(int, char **) {
   int w = std::min(1280, area.w), h = std::min(720, area.h);
   if (const char *e = SDL_getenv("SF_SIZE")) sscanf(e, "%dx%d", &w, &h);
   Uint32 fl = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (SDL_getenv("SF_SIZE") ? 0 : SDL_WINDOW_MAXIMIZED);
+#if defined(__ANDROID__) || defined(SF_IOS)
+  fl = SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_BORDERLESS;
+#endif
   app::window = SDL_CreateWindow("Sixth Front", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, fl);
   SDL_GLContext g = app::window ? SDL_GL_CreateContext(app::window) : nullptr;
   if (!g) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Sixth Front", "The game needs a graphics card (and driver) with OpenGL 3.3.", app::window); return 1; }
@@ -507,28 +697,33 @@ int main(int, char **) {
   app::log("graphics: %s, %s", (const char *)gl.GetString(GLC::RENDERER), (const char *)gl.GetString(GLC::VERSION));
   app::noVsync = SDL_getenv("SF_NOVSYNC") != nullptr;
   if (app::noVsync || SDL_GL_SetSwapInterval(-1) != 0) SDL_GL_SetSwapInterval(app::noVsync ? 0 : 1);
+  phone::start();
   app::measure();
   nvgStart();
   loadSaves();
-  SDL_StartTextInput();
+  if (phone::on) SDL_StopTextInput(); else SDL_StartTextInput();
+  SDL_AddEventWatch(watch, nullptr);
+  SDL_DisableScreenSaver();
   if (!start()) { std::string p = "The game could not start. Details are in " + app::dataDir() + "log.txt"; SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Sixth Front", p.c_str(), app::window); return 1; }
   double said = app::now(), scr = 0, pnt = 0;
   int frames = 0;
-  bool stats = SDL_getenv("SF_STATS") != nullptr;
+  bool stats = SDL_getenv("SF_STATS") != nullptr, shown = false;
   while (!app::quitting) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) event(e);
     double a = app::now();
-    if (hiddenNow) { call("__timers", {}); SDL_Delay(50); continue; }
+    if (hiddenNow) { if (!phone::on) call("__timers", {}); SDL_Delay(50); continue; }
+    if (phone::on) { glide(); keyboard(); }
     call("__frame", {});
     if (lockChanged) { lockChanged = false; call("__win", {"pointerlockchange"}); }
     double b = app::now();
     if (app::reload) { app::reload = false; stop(); if (!start()) break; continue; }
     drawPage(app::now());
     if (!testShot.empty()) { shoot(testShot); testShot.clear(); }
-    if (!locked) hover();
+    if (!locked && !phone::on) hover();
     double c = app::now();
     SDL_GL_SwapWindow(app::window);
+    if (!shown) { shown = true; phone::ready(); }
     if (!dirty.empty() && app::now() - dirtyAt > 1000) flushSaves();
     scr += b - a; pnt += c - b; frames++;
     if (stats && c - said > 2000) { app::log("%.0f frames a second: game %.1f ms, page %.1f ms", frames * 1000 / (c - said), scr / frames, pnt / frames); said = c; scr = pnt = 0; frames = 0; }
