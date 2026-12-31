@@ -1,15 +1,14 @@
-2026-12-31 16:12:46.774 SixthFront[15555:49070] You need UIApplicationSupportsIndirectInputEvents in your Info.plist for mouse support
+2026-12-31 16:41:53.946 SixthFront[12147:40210] You need UIApplicationSupportsIndirectInputEvents in your Info.plist for mouse support
 missing glColorMaski
 graphics: Apple Software Renderer, OpenGL ES 3.0 APPLE-21.1.1
-started in 9 ms
-started in 74 ms
-2026-12-31 16:12:57.779 SixthFront[15555:49070] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x114821e00>.
-2026-12-31 16:12:57.780 SixthFront[15555:49070] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x114821e00>.
+started in 14 ms
+started in 126 ms
+2026-12-31 16:42:06.344 SixthFront[12147:40210] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x10a810600>.
+2026-12-31 16:42:06.345 SixthFront[12147:40210] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x10a810600>.
+TEST {"t":11,"state":"loading","quality":"auto","touch":true,"view":"874x402@3","pixels":"300x150","calls":0,"sound":"none"}
 warning THREE.WebGLRenderer: EXT_color_buffer_float extension not supported.
-0 frames a second: game 64221.5 ms, page 1503.8 ms
-TEST {"t":76,"state":"loading","quality":"auto","touch":true,"view":"874x402@3","pixels":"300x150","calls":1,"sound":"none"}
-0 frames a second: game 6416.2 ms, page 776.5 ms
-TEST {"t":83,"state":"loading","quality":"auto","touch":true,"view":"874x402@3","pixels":"300x150","calls":1,"sound":"none"}
-0 frames a second: game 64554.5 ms, page 948.4 ms
-TEST {"t":149,"state":"loading","quality":"auto","touch":true,"view":"874x402@3","pixels":"300x150","calls":1,"sound":"none"}
-com.sixthfront.nativegame: 15555
+0 frames a second: game 92753.8 ms, page 2618.6 ms
+TEST {"t":106,"state":"loading","quality":"auto","touch":true,"view":"874x402@3","pixels":"300x150","calls":1,"sound":"none"}
+0 frames a second: game 11159.8 ms, page 1230.9 ms
+TEST {"t":119,"state":"loading","quality":"auto","touch":true,"view":"874x402@3","pixels":"300x150","calls":1,"sound":"none"}
+com.sixthfront.nativegame: 12147
