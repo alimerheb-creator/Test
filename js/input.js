@@ -24,6 +24,18 @@ const BINDINGS = {
 // Touch buttons that latch on/off instead of acting while held
 const TOGGLES = { ads: 'adsToggle', sprint: 'sprintToggle', map: 'mapToggle', scoreboard: 'scoreToggle' };
 
+// The phone and tablet apps hold the mouse themselves (a page inside an app can't): the iPad app listens to messages,
+// the Android app lends the page an object. Both answer through window.__sfPointer.
+function appMouse(on) {
+  const w = window, ios = w.webkit && w.webkit.messageHandlers && w.webkit.messageHandlers.sfmouse;
+  try {
+    if (ios) ios.postMessage(on ? 'lock' : 'free');
+    else if (w.SixthFrontMouse) w.SixthFrontMouse.lock(!!on);
+    else return false;
+    return true;
+  } catch (e) { return false; }
+}
+
 export class Input {
   constructor(canvas) {
     this.canvas = canvas;
@@ -36,6 +48,9 @@ export class Input {
     this.touchMode = false;
     this.touch = { mx: 0, my: 0, lookX: 0, lookY: 0, held: new Set(), pressed: new Set(), adsToggle: false, sprintToggle: false, mapToggle: false, scoreToggle: false };
     this.touchSens = 1;
+    this.touchRoot = null;  // the touch buttons, on a device with a touch screen
+    this.appLock = false;   // the app is holding the mouse
+    this.edge = { x: 0, y: 0, dx: 0, dy: 0, t: 0 };  // where the mouse can't be held: at the screen's edge the view goes on turning
     this.toggleButtons = {};
     this._bind();
   }
@@ -49,36 +64,105 @@ export class Input {
       this.keys.add(e.code);
     });
     window.addEventListener('keyup', (e) => { this.keys.delete(e.code); });
-    window.addEventListener('blur', () => { this.keys.clear(); this.mouse.left = this.mouse.right = false; });
+    window.addEventListener('blur', () => { this.keys.clear(); this.mouse.left = this.mouse.right = false; this.edge.x = this.edge.y = 0; });
 
     document.addEventListener('mousemove', (e) => {
-      if (!this.enabled) return;
+      const x = e.clientX, y = e.clientY, lx = this._mx, ly = this._my;
+      this._mx = x; this._my = y;
+      if (!this.enabled || this.appLock || this.touchMode) return;
       if (this.locked || this.lockFailed) {
-        this.mouse.dx += e.movementX || 0;
-        this.mouse.dy += e.movementY || 0;
+        // (Safari on an iPad doesn't say how far the mouse went)
+        const own = e.movementX === undefined;
+        this.mouse.dx += own ? (lx === undefined ? 0 : x - lx) : e.movementX;
+        this.mouse.dy += own ? (ly === undefined ? 0 : y - ly) : e.movementY;
       }
+      const E = this.edge, free = this.lockFailed && !this.locked;
+      E.x = !free ? 0 : x <= 2 ? -1 : x >= window.innerWidth - 3 ? 1 : 0;
+      E.y = !free ? 0 : y <= 2 ? -1 : y >= window.innerHeight - 3 ? 1 : 0;
     });
     this.canvas.addEventListener('mousedown', (e) => {
-      if (!this.enabled) return;
+      if (!this.enabled || this.appLock || this.touchMode) return;
       if (!this.locked && !this.lockFailed) { this.requestLock(); if (!this.locked) return; }
       if (e.button === 0) { this.mouse.left = true; this.mouse.leftPressed = true; }
       if (e.button === 2) { this.mouse.right = true; this.mouse.rightPressed = true; }
     });
     window.addEventListener('mouseup', (e) => {
+      if (this.appLock) return;
       if (e.button === 0) this.mouse.left = false;
       if (e.button === 2) this.mouse.right = false;
     });
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    window.addEventListener('wheel', (e) => { if (this.enabled) this.mouse.wheel += Math.sign(e.deltaY); }, { passive: true });
+    window.addEventListener('wheel', (e) => { if (this.enabled && !this.appLock) this.mouse.wheel += Math.sign(e.deltaY); }, { passive: true });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === this.canvas;
       if (this.onLockChange) this.onLockChange(this.locked);
     });
     document.addEventListener('pointerlockerror', () => { this.lockFailed = true; });
+    this._bindApp();
+  }
+
+  // What the iPad and Android apps tell the page about a mouse and a keyboard that are plugged in
+  _bindApp() {
+    const M = this.mouse;
+    window.__sfPointer = (on) => {
+      if (on && (this.touchMode || !this._wantLock)) { appMouse(false); return; }
+      if (!on && this._wantLock && !this.appLock) { this.lockFailed = true; return; }  // (it can't)
+      const was = this.appLock;
+      this.appLock = this.locked = !!on;
+      if (!on) { M.left = M.right = false; this._wantLock = false; }
+      if (was !== this.appLock && this.onLockChange) this.onLockChange(this.locked);
+    };
+    window.__sfMouseSeen = () => this._sawMouse();
+    window.__sfMouse = (dx, dy) => { if (this.enabled && this.appLock) { M.dx += dx; M.dy += dy; } };
+    window.__sfWheel = (d) => { if (this.enabled && this.appLock) M.wheel += Math.sign(d); };
+    window.__sfButton = (b, down) => {
+      this._appBtn = performance.now();
+      if (!this.appLock) return;
+      if (b === 0) { M.left = down && this.enabled; if (M.left) M.leftPressed = true; }
+      if (b === 2) { M.right = down && this.enabled; if (M.right) M.rightPressed = true; }
+    };
+    // Keys reach the page by themselves as a rule. The ones the system keeps (Tab, the arrows, Escape on some
+    // keyboards) come from the app: a key the page hasn't heard of a moment later is passed on here.
+    const heard = {};
+    const hear = (e) => { if (!e.__app) heard[e.code + e.type] = performance.now(); };
+    window.addEventListener('keydown', hear, true);
+    window.addEventListener('keyup', hear, true);
+    window.__sfKey = (code, key, down) => {
+      const type = down ? 'keydown' : 'keyup', t = performance.now();
+      setTimeout(() => {
+        if ((heard[code + type] || -1e9) > t - 80) return;
+        const a = document.activeElement;
+        if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+        const e = new KeyboardEvent(type, { code, key, bubbles: true, cancelable: true });
+        e.__app = true;
+        (a || document.body).dispatchEvent(e);
+      }, 24);
+    };
+  }
+
+  // A mouse moved on a device with a touch screen: play as on a computer, until a finger touches the screen again
+  _sawMouse() {
+    if (!this.touchRoot || !this.touchMode) return;
+    this.setTouchMode(false);
+    if (this.enabled) this.requestLock();
+  }
+
+  setTouchMode(on) {
+    if (!this.touchRoot || this.touchMode === on) return;
+    if (on) this.exitLock();
+    this.touchMode = on;
+    this.touchRoot.hidden = !on;
+    document.body.classList.toggle('touch', on);
+    this.resetToggles();
+    this.touch.mx = this.touch.my = 0;
+    this.mouse.left = this.mouse.right = false;
+    if (this.onTouchMode) this.onTouchMode(on);
   }
 
   requestLock() {
     if (this.touchMode || this.locked) return;
+    this._wantLock = true;
+    if (appMouse(true)) return;
     try {
       const r = this.canvas.requestPointerLock();
       if (r && r.catch) r.catch(() => { this.lockFailed = true; });
@@ -88,12 +172,27 @@ export class Input {
   }
 
   exitLock() {
+    this._wantLock = false;
+    this.edge.x = this.edge.y = 0;
+    if (this.appLock) { this.appLock = this.locked = false; this.mouse.left = this.mouse.right = false; }
+    appMouse(false);
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
   // ------------------------------------------------------------ touch
   setupTouch(root) {
     this.touchMode = true;
+    this.touchRoot = root;
+    let far = 0;
+    const saw = (e) => {
+      if (e.pointerType !== 'mouse' || !this.touchMode) return;
+      far += e.type === 'pointerdown' ? 99 : Math.abs(e.movementX ?? 4) + Math.abs(e.movementY ?? 4);
+      if (far > 12) { far = 0; this._sawMouse(); }
+    };
+    for (const k of ['pointermove', 'pointerdown', 'mousemove']) window.addEventListener(k, saw, true);
+    window.addEventListener('touchstart', () => {
+      if (!this.touchMode && !(performance.now() - (this._appBtn || -1e9) < 250)) this.setTouchMode(true);  // (not a click)
+    }, { capture: true, passive: true });
     root.hidden = false;
     document.body.classList.add('touch');
     const stick = root.querySelector('#stick');
@@ -219,7 +318,7 @@ export class Input {
   }
 
   lookDelta() {
-    return { x: this.mouse.dx + this.touch.lookX, y: this.mouse.dy + this.touch.lookY };
+    return { x: this.mouse.dx + this.touch.lookX + this.edge.dx, y: this.mouse.dy + this.touch.lookY + this.edge.dy };
   }
 
   wheel() { return this.mouse.wheel; }
@@ -229,6 +328,8 @@ export class Input {
     this.mouse.leftPressed = false;
     this.mouse.rightPressed = false;
     this.mouse.dx = 0; this.mouse.dy = 0; this.mouse.wheel = 0;
+    const E = this.edge, now = performance.now(), dt = Math.min(0.05, (now - E.t) / 1000);
+    E.t = now; E.dx = E.x * 1100 * dt; E.dy = E.y * 500 * dt;
     this.touch.pressed.clear();
     this.touch.lookX = 0; this.touch.lookY = 0;
   }

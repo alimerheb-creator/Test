@@ -756,7 +756,8 @@ export class PlayerController {
       for (const v of g.vehicles) {
         if (!v.alive || v.driver || v.team !== s.team) continue;
         if (v.pos.distanceTo(s.pos) < 5.5) {
-          ctx = { kind: 'enter', label: 'ENTER TANK', prompt: touch ? 'ENTER TANK' : '[E] ENTER TANK' };
+          const what = v.isCar ? `DRIVE ${v.name}` : 'ENTER TANK';
+          ctx = { kind: 'enter', label: v.isCar ? 'DRIVE' : what, prompt: touch ? what : `[E] ${what}` };
           if (inp.pressed('use')) {
             v.enter(s);
             this.camYaw = v.turretYaw;
@@ -840,6 +841,7 @@ export class PlayerController {
   // ------------------------------------------------------------ tank
   inVehicle(dt) {
     const s = this.s, g = this.game, inp = g.input, v = s.vehicle;
+    if (v.drive) { v.drive(this, dt); return; }
     const look = inp.lookDelta();
     const zoom = inp.down('ads');
     const sens = 0.0022 * g.settings.sensitivity * (zoom ? 0.45 : 1);
@@ -919,7 +921,11 @@ export class PlayerController {
     this.vmFlash.intensity = this.flashT > 0 ? 7 * (this.flashT / 0.045) : 0;
     if (this.flashT > 0 && this.vm) this.vm.muzzle.getWorldPosition(this.vmFlash.position);
 
-    if (s.state === 'alive' && s.vehicle) {
+    if (s.state === 'alive' && s.vehicle && s.vehicle.camera) {
+      fov = s.vehicle.camera(this, sx, sy);
+      this.vmRoot.visible = false;
+      this.knife.visible = false;
+    } else if (s.state === 'alive' && s.vehicle) {
       const v = s.vehicle;
       const zoom = g.input.down('ads');
       const dir = dirFromAngles(this.camYaw, this.camPitch, _d);

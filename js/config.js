@@ -213,6 +213,7 @@ export const DEFAULT_SETTINGS = {
   botsPerTeam: 12,
   side: 0,               // the side you play on: 0 or 1 (VANGUARD or ONYX, picked on the deploy screen)
   weather: 'auto',       // auto (the map's, and now and then rain), clear, rain or storm
+  carDrop: true,         // a car by parachute can be called in (SPECIAL OPTIONS)
   outlines: true,        // a rim of light round soldiers (cool on your side, warm on the enemy): easier to spot
   difficulty: 'normal',
   tickets: 250,

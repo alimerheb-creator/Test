@@ -123,7 +123,7 @@ const TAN35 = Math.tan((35 * Math.PI) / 180);
 
 // Painted armour: the vertex colours (paint and mud) mottled by a grime texture projected from three sides in the
 // tank's own space, so it sticks to the hull as it moves
-function tankMaterial(grime) {
+export function tankMaterial(grime) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.25 });
   if (!grime) return m;
   m.onBeforeCompile = (sh) => {

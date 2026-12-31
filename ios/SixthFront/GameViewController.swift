@@ -14,6 +14,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private let store = Store()
     private var web: WKWebView!
     private let motion = CMMotionManager()
+    private let hardware = HardwareInput()
 
     override func loadView() {
         let config = WKWebViewConfiguration()
@@ -23,6 +24,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         config.websiteDataStore = .default()
         config.userContentController.add(StoreBridge(store: store), name: "sfstore")
         config.userContentController.add(MotionBridge(owner: self), name: "sfmotion")
+        config.userContentController.add(hardware, name: "sfmouse")
         installStoreScript(config.userContentController)
 
         web = WKWebView(frame: .zero, configuration: config)
@@ -43,6 +45,9 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        hardware.owner = self
+        hardware.web = web
+        hardware.start()
         web.load(URLRequest(url: Self.startURL))
         reportStartup()
         // a call, Siri or another app took the speaker and gave it back: the game's sound starts again
@@ -107,6 +112,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     // full screen, landscape, and swipes from the screen edges go to the game first
     override var prefersStatusBarHidden: Bool { true }
+    override var prefersPointerLocked: Bool { hardware.locked }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscape }
@@ -158,6 +164,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     /// The store's current contents go into every page the game loads (it reloads itself after mod changes).
     private func installStoreScript(_ controller: WKUserContentController) {
+        web?.becomeFirstResponder()  // (a keyboard's keys go to the page)
         controller.removeAllUserScripts()
         controller.addUserScript(WKUserScript(source: store.bootstrapScript(), injectionTime: .atDocumentStart,
                                               forMainFrameOnly: true))

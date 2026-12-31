@@ -114,7 +114,7 @@ export class Tutorial {
     // straight in: deploy at the HQ
     setTimeout(() => { if (this.on && g.state === 'deploy') { const b = $('btn-deploy'); if (b) b.click(); } }, 400);
     $('tut-panel').hidden = false;
-    $('tut-skip').textContent = g.isTouch ? 'SKIP TUTORIAL' : 'ESC · SKIP TUTORIAL';
+    $('tut-skip').textContent = g.input.touchMode ? 'SKIP TUTORIAL' : 'ESC · SKIP TUTORIAL';
     $('btn-tut-skip').hidden = false;
     this._show();
   }
@@ -141,7 +141,7 @@ export class Tutorial {
   }
 
   _show() {
-    const st = STEPS[this.step], touch = this.game.isTouch;
+    const st = STEPS[this.step], touch = this.game.input.touchMode;
     $('tut-step').textContent = st.last ? 'TUTORIAL · DONE' : `TUTORIAL · ${this.step + 1} / ${STEPS.length - 1}`;
     $('tut-text').textContent = touch ? st.touch : st.pc;
     $('tut-fill').style.width = '0%';

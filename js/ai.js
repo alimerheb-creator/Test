@@ -97,7 +97,7 @@ export class BotBrain {
     if (!this.wantTank && !this.target) {
       const P = g.player;
       for (const v of g.vehicles) {
-        if (!v.alive || v.driver || v.team !== s.team || v.claimedBy) continue;
+        if (!v.alive || v.driver || v.team !== s.team || v.claimedBy || v.noBots) continue;
         if (v.pos.distanceTo(s.pos) > 45) continue;
         if (P && P.team === s.team && P.state !== 'inactive' && P.pos.distanceTo(v.pos) < 35) continue;
         if (chance(0.6)) { this.wantTank = v; v.claimedBy = s; }
@@ -113,7 +113,7 @@ export class BotBrain {
     const range = s.guns[0].def.botRange;
     const cands = [];
     for (const e of g.soldiers) {
-      if (e.team === s.team || e.state !== 'alive' || e.vehicle) continue;
+      if (e.team === s.team || e.state !== 'alive' || (e.vehicle && !e.vehicle.soft)) continue;  // (they shoot at an unarmoured car's driver)
       const dx = e.pos.x - s.pos.x, dz = e.pos.z - s.pos.z;
       const d = Math.sqrt(dx * dx + dz * dz);
       let r = range;
@@ -148,7 +148,7 @@ export class BotBrain {
       if (this.reviveTarget && found.pos.distanceTo(s.pos) < 40) { this.reviveTarget.reviver = null; this.reviveTarget = null; }
     } else {
       this.visible = false;
-      if (this.target && (this.target.state !== 'alive' || this.lostT > 3.5 || this.target.vehicle)) this.target = null;
+      if (this.target && (this.target.state !== 'alive' || this.lostT > 3.5 || (this.target.vehicle && !this.target.vehicle.soft))) this.target = null;
     }
     this.targetVeh = null;
     if (s.gadget.id === 'rpg' || s.gadget.id === 'ugl') {

@@ -65,6 +65,7 @@ export class UI {
     check('set-autofire', 'autoFire');
     check('set-vibe', 'vibration');
     check('set-outlines', 'outlines');
+    check('set-cardrop', 'carDrop');
     this._syncLabels();
     $('btn-play').addEventListener('click', () => {
       g.audio.unlock();

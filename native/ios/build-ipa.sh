@@ -30,6 +30,7 @@ cat > "$APP/Info.plist" <<P
 <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
 <key>UIRequiredDeviceCapabilities</key><array><string>$([ "$K" = ios ] && echo arm64 || uname -m)</string></array>
 <key>UIRequiresFullScreen</key><true/>
+<key>UIApplicationSupportsIndirectInputEvents</key><true/>
 <key>UIStatusBarHidden</key><true/>
 <key>UILaunchScreen</key><dict><key>UIColorName</key><string>LaunchBackground</string></dict>
 <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>

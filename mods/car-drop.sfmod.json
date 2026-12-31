@@ -1,0 +1,21 @@
+{
+  "format": "sixthfront-mod",
+  "id": "car-drop",
+  "name": "Car Drop",
+  "version": "1.0",
+  "author": "Sixth Front",
+  "description": "H calls in a car: a cargo plane drops a Humvee, a pickup, a buggy or a cargo truck by parachute next to where you stand. No weapons on them: they're for getting around a big map. SPECIAL OPTIONS on the main menu switches it off.",
+  "script": [
+    "// The key, the touch button and the line at the top; the cars themselves are part of the game (js/cars.js)",
+    "const cars = api.game.cars;",
+    "const key = api.bindKey('KeyH', 'CAR', () => cars.toggle());",
+    "function status() {",
+    "  const no = cars.refusal(), on = no !== null && no !== 'NOT IN ONLINE GAMES YET';",
+    "  if (key.btn) key.btn.style.display = on ? '' : 'none';",
+    "  if (!on || api.state() !== 'playing') { api.hud.remove('car'); return; }",
+    "  api.hud.text('car', /^CAR IN/.test(no) ? no : 'CAR READY [H]', { x: 50, y: 22.6, size: 0.62, color: '#e8eae3' });",
+    "}",
+    "api.every(0.5, status);",
+    "api.onDisable(() => cars.clear());"
+  ]
+}

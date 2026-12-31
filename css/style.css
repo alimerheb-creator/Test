@@ -660,3 +660,16 @@ input[type=range] { width: 100%; accent-color: var(--signal); }
   background: rgba(13, 16, 18, 0.5); font-size: calc(0.6rem * var(--ts, 1)); font-weight: 700; letter-spacing: 0.06em; border-radius: 4px;
 }
 #t-mods button.on { background: rgba(242, 179, 61, 0.45); border-color: var(--signal); }
+
+/* ------------------------------------------------ car drop: which car */
+#car-menu { position: fixed; left: 50%; bottom: calc(92px + var(--safe-b, 0px)); transform: translateX(-50%); z-index: 9; text-align: center; }
+#car-menu p { margin: 0 0 6px; font: 600 0.72rem/1 "IBM Plex Mono", monospace; letter-spacing: 0.12em; color: var(--signal); text-shadow: 0 1px 3px #000; }
+#car-menu > div { display: flex; gap: 8px; justify-content: center; }
+#car-menu button { width: 138px; min-height: 74px; padding: 8px 10px; text-align: left; color: #e8eae3; background: rgba(13, 16, 18, 0.86); border: 1px solid rgba(232, 234, 227, 0.28); border-radius: 3px; cursor: pointer; font-family: inherit; }
+#car-menu button:hover, #car-menu button:active { border-color: var(--signal); background: rgba(242, 179, 61, 0.24); }
+#car-menu b { display: block; font-size: 0.86rem; letter-spacing: 0.04em; }
+#car-menu span { display: block; margin-top: 3px; font-size: 0.68rem; line-height: 1.25; color: #b9bdb2; }
+#car-menu kbd { float: right; }
+body.touch #car-menu { bottom: auto; top: calc(74px + var(--safe-t, 0px)); }
+body.touch #car-menu kbd { display: none; }
+@media (max-width: 700px) { #car-menu button { width: 112px; min-height: 60px; } #car-menu span { font-size: 0.6rem; } }

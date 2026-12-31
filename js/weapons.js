@@ -359,7 +359,7 @@ export class Combat {
       g.effects.blood(px, py, pz, dir.x, dir.y, dir.z);
       if (shooter.isPlayer) g.hud.hitmarker(head, killed);
     } else if (veh) {
-      veh.damage(def.id === 'coax' ? 2 : 1, shooter, def.name);
+      veh.damage((def.id === 'coax' ? 2 : 1) * (veh.soft || 1), shooter, def.name);
       g.effects.impact(px - dir.x * 0.05, py - dir.y * 0.05, pz - dir.z * 0.05, -dir.x, -dir.y, -dir.z, 'metal');
       if (shooter.isPlayer) g.hud.hitmarker(false, false, true);
     } else if (wHit) {

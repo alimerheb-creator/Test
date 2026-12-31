@@ -2,15 +2,19 @@ package com.sixthfront.game;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceResponse;
@@ -47,7 +51,7 @@ public class MainActivity extends Activity {
         window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
         useDisplayCutout(window);
 
-        web = new WebView(this);
+        web = new GameView(this);
         web.setBackgroundColor(Color.rgb(13, 16, 18));
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
@@ -110,13 +114,119 @@ public class MainActivity extends Activity {
         // durable storage for the mod list (window.SixthFrontStore)
         web.addJavascriptInterface(new Store(new File(getFilesDir(), "store")), "SixthFrontStore");
 
+        // a mouse plugged into the phone or tablet (window.SixthFrontMouse)
+        web.addJavascriptInterface(new Mouse(), "SixthFrontMouse");
+
         setContentView(web);
+        web.requestFocus(); // a keyboard's keys go to the page
         hideSystemUi();
         if (savedInstanceState != null) {
             web.restoreState(savedInstanceState);
         } else {
             web.loadUrl(START_URL);
         }
+    }
+
+    /**
+     * The page, and the mouse while the game holds it (Android 8 and later). The game then hears how far the mouse
+     * moved, its buttons and its wheel (js/input.js, _bindApp). The SDK this is built with is older than those calls:
+     * the two methods below take their place by name, and the calls themselves go through reflection.
+     */
+    private final class GameView extends WebView {
+        private static final int SOURCE_MOUSE_RELATIVE = 0x00020004;
+        private boolean held, touching;
+        private int buttons;
+        private float lastX, lastY;
+
+        GameView(Context context) {
+            super(context);
+        }
+
+        void hold(boolean on) {
+            if (Build.VERSION.SDK_INT >= 26) {
+                try {
+                    if (on) requestFocus();
+                    View.class.getMethod(on ? "requestPointerCapture" : "releasePointerCapture").invoke(this);
+                } catch (Exception e) {
+                    // no such thing on this device
+                }
+            }
+            if (!on || held) {
+                if (on) js("window.__sfPointer&&window.__sfPointer(true)");
+                return;
+            }
+            postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (!held) js("window.__sfPointer&&window.__sfPointer(false)");
+                }
+            }, 400);
+        }
+
+        public void onPointerCaptureChange(boolean on) {
+            held = on;
+            buttons = 0;
+            touching = false;
+            js("window.__sfPointer&&window.__sfPointer(" + on + ")");
+        }
+
+        public boolean onCapturedPointerEvent(MotionEvent e) {
+            int action = e.getActionMasked();
+            float dx = 0, dy = 0;
+            if (action == MotionEvent.ACTION_SCROLL) {
+                float v = e.getAxisValue(MotionEvent.AXIS_VSCROLL);
+                if (v != 0) js("window.__sfWheel&&window.__sfWheel(" + (-v) + ")");
+            } else if ((e.getSource() & SOURCE_MOUSE_RELATIVE) == SOURCE_MOUSE_RELATIVE) {
+                for (int i = 0; i < e.getHistorySize(); i++) {
+                    dx += e.getHistoricalX(i);
+                    dy += e.getHistoricalY(i);
+                }
+                dx += e.getX();
+                dy += e.getY();
+            } else {
+                // a trackpad says where the finger is
+                if (touching && action == MotionEvent.ACTION_MOVE && e.getPointerCount() == 1) {
+                    dx = (e.getX() - lastX) * 0.6f;
+                    dy = (e.getY() - lastY) * 0.6f;
+                }
+                touching = action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL
+                        && action != MotionEvent.ACTION_POINTER_UP;
+                lastX = e.getX();
+                lastY = e.getY();
+            }
+            StringBuilder s = new StringBuilder();
+            if (dx != 0 || dy != 0) s.append("window.__sfMouse&&window.__sfMouse(").append(dx).append(',').append(dy).append(");");
+            int now = e.getButtonState(), changed = now ^ buttons;
+            buttons = now;
+            if ((changed & MotionEvent.BUTTON_PRIMARY) != 0) {
+                s.append("window.__sfButton&&window.__sfButton(0,").append((now & MotionEvent.BUTTON_PRIMARY) != 0).append(");");
+            }
+            if ((changed & MotionEvent.BUTTON_SECONDARY) != 0) {
+                s.append("window.__sfButton&&window.__sfButton(2,").append((now & MotionEvent.BUTTON_SECONDARY) != 0).append(");");
+            }
+            if (s.length() > 0) js(s.toString());
+            return true;
+        }
+    }
+
+    /** "Hold the mouse" and "let it go", from the page. */
+    private final class Mouse {
+        @JavascriptInterface
+        public void lock(final boolean on) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (web != null) ((GameView) web).hold(on);
+                }
+            });
+        }
+    }
+
+    // Escape on a keyboard is the game's pause key: Android would also turn it into the Back button
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        if (e.getKeyCode() == KeyEvent.KEYCODE_BACK && (e.getFlags() & KeyEvent.FLAG_FALLBACK) != 0) return true;
+        return super.dispatchKeyEvent(e);
     }
 
     private WebResourceResponse serveAsset(String url) {

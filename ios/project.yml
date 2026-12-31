@@ -38,6 +38,7 @@ targets:
         LSRequiresIPhoneOS: true
         UIRequiresFullScreen: true
         UIStatusBarHidden: true
+        UIApplicationSupportsIndirectInputEvents: true
         UIViewControllerBasedStatusBarAppearance: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationLandscapeLeft

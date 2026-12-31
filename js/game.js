@@ -16,6 +16,7 @@ import { Combat } from './weapons.js';
 import { Soldier, clearSoldierModelCache, setSoldierRim, soldierLod } from './soldier.js';
 import { BotBrain } from './ai.js';
 import { Tank } from './vehicles.js';
+import { CarDrop } from './cars.js';
 import { PlayerController } from './player.js';
 import { Conquest } from './conquest.js';
 import { HUD } from './hud.js';
@@ -108,6 +109,7 @@ export class Game extends Emitter {
     this.combat = new Combat(this);
     this.mode = new Conquest(this);
     this.vehicles = [new Tank(this, 0, 0), new Tank(this, 0, 1), new Tank(this, 1, 0), new Tank(this, 1, 1)];
+    this.cars = new CarDrop(this);
     this.playerCtl = new PlayerController(this);
     this.hud = new HUD(this);
     this.ui = new UI(this);
@@ -126,13 +128,14 @@ export class Game extends Emitter {
     };
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' || e.code === 'KeyP') {
-        if (this.state === 'playing' && (this.input.lockFailed || this.input.touchMode || e.code === 'KeyP')) this.pause();
+        if (this.state === 'playing' && (this.input.lockFailed || this.input.touchMode || this.input.appLock || e.code === 'KeyP')) this.pause();
         else if (this.state === 'paused' && e.code === 'KeyP') this.resume();
       }
     });
     const touchBtn = document.getElementById('touch-pause');
     if (touchBtn) touchBtn.addEventListener('click', () => { if (this.state === 'playing') this.pause(); });
     if (this.isTouch) this.input.setupTouch(document.getElementById('touch'));
+    this.input.onTouchMode = (on) => { if (this.tutorial && this.tutorial.on) this.tutorial._show(); if (this.state === 'playing') this.hud.toast(on ? 'TOUCH CONTROLS' : 'KEYBOARD AND MOUSE · WASD, MOUSE TO AIM'); };
     this.input.touchSens = this.settings.touchSens;
     this.ui.applyTouchLayout();
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.onAppPause(); else this.onAppResume(); });
@@ -304,6 +307,7 @@ export class Game extends Emitter {
     this.buildings.reset();
     this.towers.reset();
     this.world.reset();
+    this.cars.clear();
     this.weather.clear();
     this.weather.pick();
     this.mode.reset(RULES.startTickets > 0 ? RULES.startTickets : st.tickets);
@@ -432,6 +436,7 @@ export class Game extends Emitter {
     const P = this.player;
     if (P && P.vehicle) P.vehicle.removeDriver(P, true);
     if (P) P.state = 'inactive';
+    this.cars.clear();
     this.ui.show('main');
   }
 
@@ -482,7 +487,8 @@ export class Game extends Emitter {
       soldierLod.begin(this.camera, this.qualityName());
       for (const s of this.soldiers) s.update(dt);
       soldierLod.end();
-      for (const v of this.vehicles) v.update(dt);
+      for (let i = this.vehicles.length - 1; i >= 0; i--) this.vehicles[i].update(dt);
+      this.cars.update(dt);
       this.combat.update(dt);
       this.mode.update(dt);
       this.buildings.update(dt);
@@ -608,13 +614,13 @@ export class Game extends Emitter {
 
   _engineSound() {
     const cam = this.camera.position;
-    let best = Infinity, thr = 0;
+    let best = Infinity, thr = 0, car = null;
     for (const v of this.vehicles) {
       if (!v.alive || !v.driver) continue;
       const d = v === this.player.vehicle ? 0 : v.pos.distanceTo(cam);
-      if (d < best) { best = d; thr = Math.max(0.3, Math.abs(v.speed) / 11); }
+      if (d < best) { best = d; thr = Math.max(0.3, Math.abs(v.speed) / 11); car = v.isCar ? v : null; }
     }
-    this.audio.setEngine(best < 90, best, thr);
+    this.audio.setEngine(best < 90, best, thr, car ? car.rpm : -1, car ? car.def.mass : 1);
   }
 
   _menuCam(dt) {

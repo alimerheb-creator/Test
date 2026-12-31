@@ -526,7 +526,8 @@ export class GameAudio {
   }
 
   // Tank engine: one voice following the nearest tank
-  setEngine(active, dist, throttle) {
+  // (rpm 0 to 1: a car's, higher and following its gears; its engine sounds deeper the heavier it is)
+  setEngine(active, dist, throttle, rpm = -1, mass = 1) {
     if (!this.ready) return;
     const ctx = this.ctx;
     if (!this.engine) {
@@ -542,16 +543,38 @@ export class GameAudio {
     const e = this.engine, t = ctx.currentTime;
     const vol = active ? clamp(1 - dist / 90, 0, 1) * (0.18 + Math.abs(throttle) * 0.12) : 0;
     // (only when it changed: four parameter changes every frame add up, on a phone above all)
-    const th = Math.round(Math.abs(throttle) * 20), vk = Math.round(vol * 200);
+    const th = rpm >= 0 ? 100 + Math.round(rpm * 90) : Math.round(Math.abs(throttle) * 20), vk = Math.round(vol * 200);
     if (th === e.th && vk === e.vk) return;
     e.th = th; e.vk = vk;
     e.g.gain.setTargetAtTime(vol, t, 0.1);
+    if (rpm >= 0) {
+      const f = (30 + rpm * 118) / Math.sqrt(mass);
+      e.o1.frequency.setTargetAtTime(f, t, 0.05); e.o2.frequency.setTargetAtTime(f * 1.505, t, 0.05); e.lp.frequency.setTargetAtTime(240 + rpm * 900, t, 0.06);
+      return;
+    }
     e.o1.frequency.setTargetAtTime(34 + Math.abs(throttle) * 22, t, 0.3);
     e.o2.frequency.setTargetAtTime(51 + Math.abs(throttle) * 30, t, 0.3);
     e.lp.frequency.setTargetAtTime(220 + Math.abs(throttle) * 260, t, 0.3);
   }
 
   // Distant battle ambience so the valley never feels empty
+  // The cargo plane's propellers
+  setProps(active, dist) {
+    if (!this.ready || (!active && !this.props)) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    if (!this.props) {
+      const g = ctx.createGain(), lp = ctx.createBiquadFilter(); g.gain.value = 0; lp.type = 'lowpass'; lp.frequency.value = 420;
+      const o = [62, 63.7, 124.5].map((f, i) => { const s = ctx.createOscillator(), k = ctx.createGain(); s.type = 'sawtooth'; s.frequency.value = f; k.gain.value = i === 2 ? 0.35 : 0.6; s.connect(k).connect(lp); s.start(); return s; });
+      lp.connect(g).connect(this.master);
+      this.props = { g, lp, o };
+    }
+    const k = active ? clamp(1 - dist / 620, 0, 1) : 0;
+    if (k === 0) { const p = this.props; this.props = null; p.g.gain.setTargetAtTime(0, t, 0.25); for (const s of p.o) s.stop(t + 1.2); return; }
+    this.props.g.gain.setTargetAtTime(k * k * 0.3, t, 0.12); this.props.lp.frequency.setTargetAtTime(220 + k * k * 900, t, 0.12);
+  }
+
+  horn(pitch = 1) { this._tone(392 * pitch, 0.42, 'sawtooth', 0.09); this._tone(494 * pitch, 0.42, 'sawtooth', 0.08); }
+
   ambient(dt) {
     if (!this.ready) return;
     this.nextDistant -= dt;

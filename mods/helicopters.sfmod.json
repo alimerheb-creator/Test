@@ -2,7 +2,7 @@
   "format": "sixthfront-mod",
   "id": "helicopters",
   "name": "Helicopters",
-  "version": "1.14",
+  "version": "1.15",
   "author": "Sixth Front",
   "battles": [
     "normal",
@@ -2599,7 +2599,7 @@
     "      if (sc > bs) { bs = sc; best = t; }",
     "    };",
     "    // ground support first: tanks, then installations and infantry; enemy helicopters only when they come close",
-    "    for (const t of g.vehicles) if (!t.isAircraft && !t.isShip && t.alive && t.exists && t.team !== v.team) score(t, t.driver ? 80 : 12);",
+    "    for (const t of g.vehicles) if (!t.isAircraft && !t.isShip && t.alive && t.exists && t.team !== v.team) score(t, t.soft ? 20 : t.driver ? 80 : 12);",
     "    if (A.agmTargets) for (const t of A.agmTargets(v.team)) score(t, 45);",
     "    for (const o of A.fleet) if (o.kind === 'heli' && o.team !== v.team && o.flying) score(o, 48, 450);",
     "    for (const s of g.soldiers) if (s.team !== v.team && s.state === 'alive' && !s.vehicle) score(s, s.ride ? 50 : 40, 900);",
