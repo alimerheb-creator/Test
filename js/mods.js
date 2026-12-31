@@ -649,7 +649,7 @@ export class ModManager {
   _applyMap(map, log) {
     if (!isObj(map)) { log.push('map: expected an object'); return; }
     if (map.own !== undefined) { if (!applyOwnMap(map.own)) log.push('map.own: not a map built in the game'); return; }
-    const known = ['name', 'flags', 'hq', 'buildings', 'addBuildings', 'roads', 'props', 'randomProps', 'terrain', 'vegetation', 'size', 'water', 'islands', 'gorges', 'fields', 'alps', 'towers', 'airfields', 'palette', 'atmosphere'];
+    const known = ['name', 'flags', 'hq', 'buildings', 'addBuildings', 'roads', 'props', 'randomProps', 'roofs', 'terrain', 'vegetation', 'size', 'water', 'islands', 'gorges', 'fields', 'alps', 'towers', 'airfields', 'palette', 'atmosphere'];
     if (map.palette !== undefined) {
       if (!isObj(map.palette)) log.push('map.palette: expected an object like { "grass": "#c9b48a" }');
       else { const p = {}; applyFields(p, map.palette, SCHEMA.palette, 'map.palette', {}, log); TERRAIN.palette = p; }
@@ -755,6 +755,9 @@ export class ModManager {
     }
     if (map.randomProps !== undefined) {
       if (typeof map.randomProps === 'boolean') MAP.randomProps = map.randomProps; else log.push('map.randomProps: expected true or false');
+    }
+    if (map.roofs !== undefined) {
+      if (map.roofs === 'flat' || map.roofs === 'tiled') MAP.roofs = map.roofs; else log.push("map.roofs: expected 'flat' or 'tiled'");
     }
     if (map.terrain !== undefined) applyFields(TERRAIN, map.terrain, SCHEMA.terrain, 'map.terrain', {}, log);
     if (map.vegetation !== undefined) applyFields(VEGETATION, map.vegetation, SCHEMA.vegetation, 'map.vegetation', {}, log);

@@ -547,6 +547,7 @@ export class Game extends Emitter {
     else this._menuCam(dt);
 
     this.world.updateSky(cam.position);
+    this.buildings.sync();
     this.world.updateWater(dt);
     this.weather.update(dt);
     if (this.tutorial) this.tutorial.update(dt);

@@ -300,7 +300,7 @@ export class Builder {
     h._buildMesh();
     this.houseMats = h.mats;
     const meshes = Object.values(h.meshes);
-    return { part: null, boxes: W.boxes.slice(at), drop: () => { for (const m of meshes) { m.removeFromParent(); m.dispose(); } if (meshes[0]) meshes[0].geometry.dispose(); } };
+    return { part: null, boxes: W.boxes.slice(at), drop: () => { for (const m of meshes) { m.removeFromParent(); m.dispose(); } for (const m of meshes) m.geometry.dispose(); } };
   }
 
   _tower(p, D) {

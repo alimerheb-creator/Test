@@ -427,6 +427,7 @@ default.
 | `addBuildings` | Same format, added to the existing buildings |
 | `roads` | Replaces the roads: a list of roads, each a list of `[x, z]` points |
 | `props` | Hand-placed cover (up to 400): `type` (`container`, `barrier`, `sandbags`, `crate`, `wreck`, `ruin`, `block`), `x`, `z`, `rot` (0 or 90 degrees), `color`. A `block` also takes `size` `[w, h, d]` and `y` (height above the ground), for walls, towers and platforms |
+| `roofs` | `"flat"` gives every house a flat roof, for a map in the desert; `"tiled"` (the default) puts tiles on most one-storey ones |
 | `randomProps` | `false` removes the automatic cover around flags, HQs and across the fields |
 | `terrain` | `seed` (any number gives a different landscape), `hills` (0–4), `bumps` (0–4), `mountains` (0–3, the ring around the edge), `valley` (−5–5, a dip through the middle; negative makes a ridge), `level` (−80–80, raises or lowers all of it: below `water` for a sea), `deep` (1–6: more than 8 m under the sea the floor falls away that many times faster, deep water for submarines with the coasts and shallows as they were) |
 | `vegetation` | Multipliers for `trees`, `bushes`, `rocks` (0–3) and `grass` (0–2) |

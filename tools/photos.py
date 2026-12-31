@@ -6,8 +6,9 @@ and share. Each one is evened out (its average becomes a light grey), because th
 its house's paint, the ground by its map. Bricks keep their own colour.
 
   python3 -I tools/photos.py <folder with the downloads>     (missing ones are downloaded; needs Pillow and numpy)
+  add names (roof floor) to make only those again
 """
-import base64, io, json, multiprocessing, os, sys, urllib.request
+import base64, io, json, multiprocessing, os, re, sys, urllib.request
 import numpy as np
 from PIL import Image, ImageDraw
 
@@ -237,6 +238,10 @@ WANT = {
     'plasterN': lambda: (normal('concrete_wall_003', 512), 82),
     'brick': lambda: (size(pic(srgb(np.maximum(lin(raw('brick_wall_001')), 1e-4) * 1.15)), 512), 78),
     'brickN': lambda: (normal('brick_wall_001', 512), 80),
+    # (roofs and floors keep their own light and dark, evened out over the whole picture)
+    'roof': lambda: (size(pic(srgb(np.maximum(lin(raw('clay_roof_tiles_02')), 1e-4) ** 0.9 * 1.05)), 512), 74),
+    'roofN': lambda: (size(normal('clay_roof_tiles_02', 512), 512), 74),
+    'floor': lambda: (size(even(raw('floor_tiles_06'), mean=0.5, contrast=0.95, sat=0.7, flat=0.15), 512), 74),
     'concrete': lambda: (size(even(raw('concrete_layers_02'), mean=0.5, contrast=1.1, sat=0.7, flat=0.3), 512), 80),
     'concreteN': lambda: (normal('concrete_layers_02', 512), 82),
     'metal': lambda: (size(even(raw('worn_corrugated_iron'), mean=0.58, contrast=0.75, sat=0.7, flat=0.5), 512), 80),
@@ -256,13 +261,19 @@ def make(k):
 
 
 def main():
+    # python3 -I tools/photos.py <folder> roof floor: makes only those, and leaves the others as they are
+    only, had = sys.argv[2:], {}
+    if only: had = dict(re.findall(r"^  (\w+): 'data:image/webp;base64,([^']*)',$", open(OUT).read(), re.M))
     lines, total = [], 0
     with multiprocessing.Pool() as pool:
-        for k, wh, d in pool.imap(make, WANT, 1):
-            print(k, wh, len(d) // 1024, 'KB'); total += len(d)
+        done = {r[0]: r for r in pool.imap(make, [k for k in WANT if not only or k in only], 1)}
+        for k in WANT:
+            d = done[k][2] if k in done else base64.b64decode(had[k])
+            if k in done: print(k, done[k][1], len(d) // 1024, 'KB')
+            total += len(d)
             lines.append(f"  {k}: 'data:image/webp;base64,{base64.b64encode(d).decode()}',")
     open(OUT, 'w').write('// The surfaces the game is made of, photographed from real ones: earth, grass, rock, plaster, brick, concrete, iron,\n'
-        '// planks and sacking. All from Poly Haven (polyhaven.com), free for any use (CC0). Made by tools/photos.py\nexport const PHOTOS = {\n' + '\n'.join(lines) + '\n};\n')
+        '// planks, roof tiles, floors and sacking. All from Poly Haven (polyhaven.com), free for any use (CC0). Made by tools/photos.py\nexport const PHOTOS = {\n' + '\n'.join(lines) + '\n};\n')
     print('total', total // 1024, 'KB')
 
 

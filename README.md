@@ -100,6 +100,10 @@ branch**, pick this branch and the **/ (root)** folder, and save. The game then 
 
 - **Conquest on Karsa Valley**: 5 capture points (A–E), two team HQs, tickets that drain on deaths and
   bleed faster for the side holding fewer flags.
+- **Houses** of three kinds: plaster over bricks (coming off in places), bare brick with stone round the windows, and
+  concrete panels with coloured balconies. One-storey ones mostly have tiled roofs you can stand on, with chimneys and
+  gutters. The rooms are painted, with tiled floors, doors, curtains, pictures, shelves and lamps. Every quality setting
+  has the same houses; the small things are drawn only when you are near.
 - **Destruction**: every building is made of wall, floor and stair panels with hit points. Rockets,
   40mm grenades, C-4 and tank shells blow holes in walls, upper floors lose their support, and when
   enough of the ground floor is gone the whole building collapses on anyone inside.
@@ -1028,7 +1032,7 @@ The game is split into small ES modules under `js/`:
 | `game.js` | Renderer, match lifecycle, main loop, camera modes |
 | `config.js` | Teams, map layout, weapons, classes, scoring, AI difficulty |
 | `world.js` | Heightmap terrain, sky, lighting, trees/rocks/props, collision grid and raycasts |
-| `buildings.js` | Destructible buildings, collapse logic, rubble |
+| `buildings.js` | Destructible buildings, their roofs, dressing and rooms, collapse logic, rubble |
 | `weather.js` | Rain and storms: the falling drops, splashes, wet ground, lightning and thunder |
 | `towers.js` | Skyscrapers: placing them, their facades, fires, the collapse (dust, sparks, falling slabs) and rubble |
 | `soldier.js` | Soldier movement physics, health/downed state; the modern soldier's skeleton and poses, the period soldiers' models |
@@ -1046,7 +1050,7 @@ The game is split into small ES modules under `js/`:
 | `audio.js` | Synthesised WebAudio sound effects and ambience |
 | `effects.js` | Particles, tracers, debris, flashes, camera shake; the rendered explosion played on a quad that faces you and the burning 3D fires |
 | `explosion.js` | The explosion's frames packed into one sheet (WebP) and the fire's flame mesh, from the player's files |
-| `textures.js` | Procedural textures and the world-space UV material |
+| `textures.js` | Procedural textures, the world-space UV material and what houses are made of |
 | `util.js` | Math, noise and geometry helpers |
 | `post.js` | HDR post-processing: bloom, lens flare, tone mapping, grading, damage effects |
 | `grass.js` | GPU-instanced grass that follows the camera |

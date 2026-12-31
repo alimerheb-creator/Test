@@ -242,9 +242,8 @@ export function camoTextures() {
 
 // MeshStandardMaterial whose texture coordinates come from world position (triplanar-lite),
 // so scaled instanced boxes keep a consistent texel density. Supports a matching normal map.
-// brick: { map, normalMap, noise }: on upright faces the plaster has come off in places and the bricks show, with grime
-// running down the rest
-export function worldUVMaterial({ map, normalMap = null, normalScale = 1, scale = 0.25, color = 0xffffff, roughness = 0.92, metalness = 0, brick = null }) {
+// roof: for sloping roofs, the picture runs down the slope
+export function worldUVMaterial({ map, normalMap = null, normalScale = 1, scale = 0.25, color = 0xffffff, roughness = 0.92, metalness = 0, roof = false }) {
   const m = new THREE.MeshStandardMaterial({ map, color, roughness, metalness });
   if (normalMap) {
     m.normalMap = normalMap;
@@ -253,52 +252,124 @@ export function worldUVMaterial({ map, normalMap = null, normalScale = 1, scale 
   m.userData.uvScale = { value: scale };
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uvScale = m.userData.uvScale;
-    if (brick) { shader.uniforms.uBrick = { value: brick.map }; shader.uniforms.uBrickN = { value: brick.normalMap }; shader.uniforms.uNoise = { value: brick.noise }; }
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vWUv;' + (brick ? ' varying float vUpright;' : ''))
+      .replace('#include <common>', '#include <common>\nvarying vec2 vWUv;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vec4 wuvP = vec4(transformed, 1.0);
+        ${WORLD_UV}
+        vWUv = wuvN.x > 0.5 ? wuvP.zy : (wuvN.y > 0.5 ? ${roof ? '(wuvN.x > wuvN.z ? wuvP.zx : wuvP.xz) * vec2(1.0, 1.12)' : 'wuvP.xz'} : wuvP.xy);`);
+    let frag = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vWUv;\nuniform float uvScale;')
+      .replace('#include <map_fragment>', `
+        vec4 sampledDiffuseColor = texture2D( map, vWUv * uvScale );
+        diffuseColor *= sampledDiffuseColor;`);
+    if (normalMap) {
+      frag = frag
+        .replace('#include <normal_fragment_begin>', 'vec2 wuvNm = vWUv * uvScale;\n' + THREE.ShaderChunk.normal_fragment_begin.replaceAll('vNormalMapUv', 'wuvNm'))
+        .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('vNormalMapUv', 'wuvNm'));
+    }
+    shader.fragmentShader = frag;
+  };
+  m.customProgramCacheKey = () => (normalMap ? 'worlduv-n' : 'worlduv') + (roof ? '-roof' : '');
+  return m;
+}
+const WORLD_UV = `vec4 wuvP = vec4(transformed, 1.0);
         vec3 wuvN = normal;
         #ifdef USE_INSTANCING
           wuvP = instanceMatrix * wuvP;
           wuvN = mat3(instanceMatrix) * wuvN;
         #endif
         wuvP = modelMatrix * wuvP;
-        wuvN = abs(normalize(mat3(modelMatrix) * wuvN + vec3(1e-5)));
-        vWUv = wuvN.x > 0.5 ? wuvP.zy : (wuvN.y > 0.5 ? wuvP.xz : wuvP.xy);` + (brick ? ' vUpright = 1.0 - step(0.5, wuvN.y);' : ''));
-    let frag = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vWUv;\nuniform float uvScale;')
+        wuvN = normalize(mat3(modelMatrix) * wuvN + vec3(1e-5));
+        vec3 wuvD = wuvN;
+        wuvN = abs(wuvN);`;
+
+// What houses are made of (buildings.js), all in one draw. Every box says what it is: aSt = which way is indoors (1 or -1
+// along x, 2 or -2 along z, 0 none), the height of the ground floor, where along the wall its panels begin, and its kind
+// (0 plaster, 1 brick, 2 concrete panels, 3 plain, 5 tiled floor, 7 flat roof, 8 bare floor); aRoom = the colour of the
+// room, and 1 if the lower half of its walls is painted darker. Only the picture that shows is looked up.
+// level: 0 = LOW (the plinth and the lines between the storeys are drawn on), 1, 2 = everything
+export function houseMaterial(T, noise, level) {
+  const m = new THREE.MeshStandardMaterial({ map: T.plaster, normalMap: T.plasterN, roughness: 0.92, metalness: 0 });
+  const hd = level > 0;
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { uBrick: { value: T.brick }, uBrickN: { value: T.brickN }, uFloor: { value: T.floor } });
+    if (hd) shader.uniforms.uNoise = { value: noise };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aSt; attribute vec4 aRoom; varying vec2 vWUv; varying vec4 vHouse;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        ${WORLD_UV}
+        vWUv = wuvN.x > 0.5 ? wuvP.zy : (wuvN.y > 0.5 ? wuvP.xz : wuvP.xy);
+        float hK = aSt.w;
+        if (hK > 4.5) { hK = wuvD.y > 0.5 ? hK : (wuvD.y < -0.5 ? 6.0 : 3.0); if (hK == 5.0) vColor.rgb = aRoom.rgb; else if (hK == 6.0) vColor.rgb = vec3(0.62, 0.59, 0.53); }
+        else if (wuvN.y > 0.5) hK = 3.0;
+        else if (aSt.x != 0.0 && (abs(aSt.x) < 1.5 ? wuvD.x * aSt.x : wuvD.z * aSt.x * 0.5) > 0.5) { hK = 4.0; vColor.rgb = aRoom.rgb; }
+        vHouse = vec4(hK, aSt.y, aSt.z, aRoom.w);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec2 vWUv; varying vec4 vHouse; uniform sampler2D uBrick; uniform sampler2D uBrickN; uniform sampler2D uFloor;
+        ${hd ? `uniform sampler2D uNoise;
+        float bN(vec2 p){ vec2 i = floor(p), f = p - i; return texture2D(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0).r; }` : ''}`)
       .replace('#include <map_fragment>', `
-        vec4 sampledDiffuseColor = texture2D( map, vWUv * uvScale );
-        diffuseColor *= sampledDiffuseColor;`);
-    if (brick) {
-      frag = frag
-        .replace('uniform float uvScale;', `uniform float uvScale; varying float vUpright; uniform sampler2D uBrick; uniform sampler2D uBrickN; uniform sampler2D uNoise;
-          float bN(vec2 p){ vec2 i = floor(p), f = p - i; return texture2D(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0).r; }`)
-        .replace('#include <color_fragment>', `#include <color_fragment>
-          float bare = 0.0; vec2 bUv = vWUv * 0.36, bDx = dFdx(bUv), bDy = dFdy(bUv);
-          if (vUpright > 0.5) {
-            // rain-washed dirt in streaks, and darker toward the bigger patches
-            float run = bN(vec2(vWUv.x * 3.1, vWUv.y * 0.18 + 9.0));
-            diffuseColor.rgb *= 0.72 + 0.28 * smoothstep(0.8, 0.3, run);
-            float off = bN(vWUv * 0.21 + 13.0) * 0.62 + bN(vWUv * 0.9 + 3.0) * 0.3;
-            if (off > 0.53) { // (the ragged edge is worked out only where there's a chance of one)
-              off += bN(vWUv * 6.3) * 0.096 + bN(vWUv * 17.0) * 0.064;
-              bare = smoothstep(0.715, 0.735, off);
+        // (a face is all of one kind, so each looks up only its own picture, the plain and cheap way)
+        int hK = int(vHouse.x + 0.5); bool bricks = hK == 1; float hY = vWUv.y - vHouse.y;
+        vec2 pUv = vWUv * 0.33;
+        vec3 hC = hK == 1 ? texture2D(uBrick, pUv * 1.5).rgb : hK == 5 ? texture2D(uFloor, pUv * 1.9).rgb : texture2D(map, pUv).rgb;
+        ${hd ? `float chip = 0.0; vec2 bUv = pUv * 1.09, bDx = dFdx(bUv), bDy = dFdy(bUv);
+        if (hK == 0) {
+          // where the plaster has come off and the bricks show (the ragged edge is worked out only where there's a chance of one)
+          chip = bN(vWUv * 0.21 + 13.0) * 0.62 + bN(vWUv * 0.9 + 3.0) * 0.3;
+          if (chip > 0.55) { chip += bN(vWUv * 6.3) * 0.096 + bN(vWUv * 17.0) * 0.064; if (chip > 0.735) { bricks = true; hC = textureGrad(uBrick, bUv, bDx, bDy).rgb; } } else chip = 0.0;
+        }` : ''}`)
+      .replace('#include <color_fragment>', `
+        if (hK == 4) {
+          // a room's painted wall: a darker lower half with a line above it, a skirting board, dirt along the floor and the ceiling
+          float f = fract((hY + 0.002) * 0.3125) * 3.2;
+          hC = mix(vec3(0.5), hC, 0.4) * vColor;
+          if (vHouse.w > 0.5 && f < 1.25) hC *= f > 1.2 ? vec3(0.4) : vColor * 0.95 + 0.05;
+          hC *= f < 0.11 ? 0.42 : 0.72 + 0.28 * smoothstep(0.0, 0.7, f) * smoothstep(3.1, 2.6, f);
+          ${hd ? 'hC *= 0.8 + 0.2 * smoothstep(0.75, 0.35, bN(vec2(vWUv.x * 1.7, vWUv.y * 0.5) + 31.0));' : ''}
+        } else if (hK >= 5) {
+          hC = hK == 5 ? hC * vColor * 1.15 : mix(vec3(0.45), hC, hK == 6 ? 0.5 : 0.9) * vColor;
+          ${hd ? 'float dirt = bN(vWUv * 0.55 + 7.0) * 0.6 + bN(vWUv * 2.3) * 0.4; hC *= 0.62 + 0.38 * smoothstep(0.75, 0.35, dirt);' : ''}
+        } else {
+          if (hK == 1) hC = mix(vec3(0.2, 0.1, 0.07), hC, 0.6) * 1.35;  // (a wall of them is evener than the photo)
+          if (hK < 3 && !bricks) hC = mix(vec3(0.44), hC, 0.6);  // (the photo's stains, faint enough not to show as a pattern)
+          hC *= bricks && hK == 0 ? vec3(0.9) : vColor;
+          if (hK < 3) {
+            // splashed and dusty near the ground
+            hC *= 0.7 + 0.3 * smoothstep(0.0, 1.5, hY);
+            ${hd ? `
+            // rain-washed dirt in streaks
+            hC *= 0.74 + 0.26 * smoothstep(0.8, 0.3, bN(vec2(vWUv.x * 3.1, vWUv.y * 0.18 + 9.0)));
+            if (hK == 0) {
               // the plaster's broken edge: a pale lip, and its shadow on the bricks just under it
-              diffuseColor.rgb *= 1.0 + 0.1 * smoothstep(0.69, 0.712, off) * (1.0 - bare);
-              if (bare > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, textureGrad(uBrick, bUv, bDx, bDy).rgb * (0.55 + 0.45 * smoothstep(0.725, 0.78, off)), bare);
+              if (bricks) hC *= 0.55 + 0.45 * smoothstep(0.735, 0.79, chip); else hC *= 1.0 + 0.14 * smoothstep(0.7, 0.73, chip);
+            } else if (hK == 1) hC *= 0.8 + 0.4 * bN(vWUv * 0.7 + 21.0);` : `
+            if (hY < 0.55) hC *= 0.62; else if (fract(hY * 0.3125 + 0.03) < 0.05) hC *= 0.8;`}
+            if (hK == 2) {
+              vec2 j = vec2((vWUv.x - vHouse.z) * 0.4, hY * 0.3125 + 0.002), fw = fwidth(j) * vec2(2.5, 3.2);
+              j = abs(fract(j + 0.5) - 0.5) * vec2(2.5, 3.2);
+              vec2 l = smoothstep(fw + 0.012, vec2(0.004), j) * min(vec2(1.0), 0.03 / (fw + 0.02));
+              hC *= 1.0 - 0.6 * max(l.x, l.y);
             }
-          }`);
-    }
-    if (normalMap) {
-      frag = frag
-        .replace('#include <normal_fragment_begin>', 'vec2 wuvNm = vWUv * uvScale;\n' + THREE.ShaderChunk.normal_fragment_begin.replaceAll('vNormalMapUv', 'wuvNm'))
-        .replace('#include <normal_fragment_maps>', (brick ? THREE.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz', '(bare > 0.5 ? textureGrad(uBrickN, bUv, bDx, bDy) : texture2D(normalMap, wuvNm)).xyz') : THREE.ShaderChunk.normal_fragment_maps).replaceAll('vNormalMapUv', 'wuvNm'));
-    }
-    shader.fragmentShader = frag;
+            ${level > 1 ? `
+            // bullet marks, here and there in clusters
+            if (hY < 5.0 && bN(vWUv * 0.4 + 40.0) > 0.6) {
+              vec2 c = vWUv * 3.4, id = floor(c); vec2 q = vec2(texture2D(uNoise, (id + 0.5) / 256.0).r, texture2D(uNoise, (id + vec2(37.5, 17.5)) / 256.0).r);
+              float d = length(c - id - 0.3 - 0.4 * q), r = 0.06 + 0.12 * fract(q.x * 7.0);
+              if (q.y > 0.45) hC = mix(mix(hC, vec3(0.3, 0.27, 0.23), 0.8 * smoothstep(r, r * 0.75, d)), vec3(0.035), smoothstep(r * 0.5, r * 0.3, d));
+            }` : ''}
+          }
+        }
+        diffuseColor.rgb = hC;`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (hd ? '\n if (hK == 5) roughnessFactor = 0.5;' : ''))
+      .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replaceAll('vNormalMapUv', 'pUv'))
+      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps
+        .replace('texture2D( normalMap, vNormalMapUv ).xyz', 'hN').replace('vec3 mapN =', `vec3 hN = hK == 1 ? texture2D(uBrickN, pUv * 1.5).xyz : hK == 5 ? vec3(0.5, 0.5, 1.0) : texture2D(normalMap, pUv).xyz;
+        ${hd ? 'if (bricks && hK == 0) hN = textureGrad(uBrickN, bUv, bDx, bDy).xyz;' : ''}
+        vec3 mapN =`));
   };
-  m.customProgramCacheKey = () => (normalMap ? 'worlduv-n' : 'worlduv') + (brick ? '-brick' : '');
+  m.customProgramCacheKey = () => 'house' + level;
   return m;
 }
 
