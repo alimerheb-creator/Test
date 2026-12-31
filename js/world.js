@@ -639,7 +639,7 @@ export class World {
     const AL = TERRAIN.alps, alp = AL ? new Float32Array(count * 2) : null;
     // the huge maps you fly over: scrub and small trees on the open ground, painted on (from the air they stand out
     // like real ones, and cost next to nothing); where there are no trees, as in a desert, there's none
-    const SCRUB = !AL && PLAY_HALF >= 1000 && VEGETATION.trees > 0, scrub = SCRUB ? new Uint8Array(count) : null;
+    const SCRUB = !AL && PLAY_HALF >= 1000 && VEGETATION.trees > 0, scrub = SCRUB ? new Uint8Array(count * 4) : null;
     const forestC = new THREE.Color(P.forest || 0x1f2c1d), snowC = new THREE.Color(P.snow || 0xeef2f6);
     // (the lowest graphics setting skips drawing the single crowns of the forest)
     const LOWQ = (this.game.qualityName ? this.game.qualityName() : this.game.settings.quality) === 'low';
@@ -687,7 +687,7 @@ export class World {
         let f = (1 - smoothstep(0.1, 0.26, slope)) * (1 - onRoad);
         if (this.water !== null) f *= smoothstep(2, 5, y - this.water);
         for (const z0 of this.flatZones) f *= smoothstep(z0.r0 * 0.9, z0.r1, zoneDist(z0, x, z));
-        scrub[k] = f * 255;
+        scrub[k * 4] = f * 255;
       }
       if (farm) {
         let f = smoothstep(0.035, 0.012, slope) * smoothstep(80, 60, y);
@@ -702,7 +702,9 @@ export class World {
       }
     }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    if (scrub) geo.setAttribute('scrub', new THREE.BufferAttribute(scrub, 1, true));
+    // (four bytes a point, one used: Apple's graphics chips can't read points packed closer than that, and the driver
+    // would unpack the whole land again for every square of it that's drawn)
+    if (scrub) geo.setAttribute('scrub', new THREE.BufferAttribute(scrub, 4, true));
     if (farm) geo.setAttribute('farm', new THREE.BufferAttribute(farm, 1));
     if (alp) geo.setAttribute('alp', new THREE.BufferAttribute(alp, 2));
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: this.tex.ground, normalMap: this.tex.groundN, roughness: 0.96, metalness: 0 });

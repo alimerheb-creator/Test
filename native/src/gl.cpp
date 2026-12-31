@@ -135,7 +135,11 @@ template <typename R, typename... P, R(GLAPI_CALL *GLTable::*M)(P...)> struct Bi
 #define DRAW(name) template <auto M> struct name
 template <auto M> static Ret drawing(void *ctx, vm::Runtime &rt) {
   use(ctx).drawn = true;
-  return Bind<M>::fn(ctx, rt);
+  if (!app::timing) return Bind<M>::fn(ctx, rt);
+  double t = app::now();
+  Ret r = Bind<M>::fn(ctx, rt);
+  app::drawMs += app::now() - t;
+  return r;
 }
 
 // three.js tells objects apart by what it's given here. In a browser that's an object; here it's the driver's number,

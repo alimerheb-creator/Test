@@ -46,7 +46,8 @@ bool es = true;
 #else
 bool es = false;
 #endif
-bool reload = false, quitting = false;
+bool reload = false, quitting = false, timing = false;
+double drawMs = 0;
 static std::vector<SDL_GLContext> ctxs;
 static int curCtx = -1;
 static bool noVsync = false;
@@ -607,6 +608,7 @@ void shoot(const std::string &path) {
   for (int y = app::winH - 1; y >= 0; y--) for (int x = 0; x < app::winW; x++) o.append((char *)&p[((size_t)y * app::winW + x) * 4], 3);
   app::writeDisk(path, o);
 }
+char timed[120] = "";
 void drawPage(double now) {
   page::animate(now);
   page::flush();
@@ -623,6 +625,10 @@ void drawPage(double now) {
   gl.Clear(GLC::COLOR_BUFFER_BIT | GLC::STENCIL_BUFFER_BIT);
   nvgBeginFrame(nvg(), page::vw, page::vh, app::scale);
   page::paint(nvg(), now);
+  if (app::timing) {
+    nvgFontFaceId(nvg(), 0); nvgFontBlur(nvg(), 0); nvgTextLetterSpacing(nvg(), 0); nvgFontSize(nvg(), 11); nvgTextAlign(nvg(), NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+    nvgFillColor(nvg(), nvgRGBA(255, 220, 90, 230)); nvgText(nvg(), phone::inset[3] + 8, 2, timed, nullptr);
+  }
   nvgEndFrame(nvg());
 }
 bool start() {
@@ -687,6 +693,12 @@ int main(int, char **) {
   SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
   SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
   SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+  SDL_GL_SetAttribute(SDL_GL_RETAINED_BACKING, 0);  // (every frame draws the whole screen: iOS needn't keep the last one)
+#ifdef SF_IOS
+  app::timing = true;
+#else
+  app::timing = SDL_getenv("SF_TIMING") != nullptr;
+#endif
   SDL_Rect area{0, 0, 1280, 720};
   SDL_GetDisplayUsableBounds(0, &area);
   int w = std::min(1280, area.w), h = std::min(720, area.h);
@@ -712,7 +724,8 @@ int main(int, char **) {
   SDL_AddEventWatch(watch, nullptr);
   SDL_DisableScreenSaver();
   if (!start()) { std::string p = "The game could not start. Details are in " + app::dataDir() + "log.txt"; SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Sixth Front", p.c_str(), app::window); return 1; }
-  double said = app::now(), scr = 0, pnt = 0;
+  double said = app::now(), scr = 0, pnt = 0, swp = 0, drw = 0, toldAt = said;
+  int told = 0;
   int frames = 0;
   bool stats = SDL_getenv("SF_STATS") != nullptr;
   // the loading screen, before the game's long first steps
@@ -740,6 +753,16 @@ int main(int, char **) {
     if (shown < 2 && ++shown == 2) phone::ready();
     if (!dirty.empty() && app::now() - dirtyAt > 1000) flushSaves();
     scr += b - a; pnt += c - b; frames++;
+    if (app::timing) {
+      static double s1 = 0, p1 = 0;
+      double t = app::now();
+      s1 += b - a; p1 += c - b; swp += t - c; told++;
+      if (t - toldAt > 500) {
+        double d = app::drawMs - drw;
+        snprintf(timed, sizeof timed, "%.0f fps   game %.0f   draw %.0f   page %.0f   show %.0f ms   %dx%d", told * 1000 / (t - toldAt), (s1 - d) / told, d / told, p1 / told, swp / told, app::winW, app::winH);
+        drw = app::drawMs; s1 = p1 = swp = 0; told = 0; toldAt = t;
+      }
+    }
     if (stats && c - said > 2000) { app::log("%.0f frames a second: game %.1f ms, page %.1f ms", frames * 1000 / (c - said), scr / frames, pnt / frames); said = c; scr = pnt = 0; frames = 0; }
   }
   call("__win", {"pagehide"});

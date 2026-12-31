@@ -14,6 +14,8 @@ extern int winW, winH;    // the window in pixels
 extern float scale;       // pixels to a page unit
 extern bool es;           // OpenGL ES (phones) rather than desktop OpenGL
 extern bool reload, quitting;
+extern bool timing;        // says on the screen where the time goes (a test version on a phone)
+extern double drawMs;      // spent in the driver's drawing calls so far
 double now();             // milliseconds since the program started
 std::string dataDir();    // where saves go
 bool readFile(const std::string &path, std::string &out);  // one of the game's own files (from the exe's pack)

@@ -674,7 +674,10 @@ function trooper() {
     for (let i = 0; i < n * 2; i++) uv[i] = U[i] / 65535;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(buf, t.no, n * 3), 3, true));
+    // (four bytes a normal: see the land's scrub in world.js)
+    const N3 = new Int8Array(buf, t.no, n * 3), N4 = new Int8Array(n * 4);
+    for (let i = 0; i < n; i++) { N4[i * 4] = N3[i * 3]; N4[i * 4 + 1] = N3[i * 3 + 1]; N4[i * 4 + 2] = N3[i * 3 + 2]; }
+    g.setAttribute('normal', new THREE.BufferAttribute(N4, 4, true));
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     if (t.so !== undefined) {
       g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(buf, t.so, n * 4), 4));
