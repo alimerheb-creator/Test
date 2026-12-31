@@ -62,6 +62,7 @@
     }
   }
   const report = (x) => { console.error(x); };
+  if (G.HermesInternal && HermesInternal.enablePromiseRejectionTracker) HermesInternal.enablePromiseRejectionTracker({ allRejections: true, onUnhandled: (id, e) => { console.error('(promise)', e); }, onHandled: () => {} });
   G.EventTarget = EventTarget;
   G._l = null; G._held = null;
   for (const k of ['addEventListener', 'removeEventListener', '_run', 'dispatchEvent']) Object.defineProperty(G, k, { value: EventTarget.prototype[k], writable: true, configurable: true });

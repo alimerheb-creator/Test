@@ -198,14 +198,15 @@ static Canvas *drawingOn = nullptr;  // whose frame is running
 static Target spareA, spareB, copyT;
 
 static Canvas *get(int id) { auto i = all.find(id); return i == all.end() ? nullptr : &i->second; }
-void canvasFlush() { if (!drawingOn) return; app::useContext(0); nvgEndFrame(vg); drawingOn = nullptr; }
 static Target &where(Canvas &c) { return c.clips.empty() ? c.t : c.clips.back()->t; }
 static void bindTo(Target &t) { gl.BindFramebuffer(GL_FRAMEBUFFER, t.fbo); gl.Viewport(0, 0, t.w, t.h); }
+// (another canvas may have been made or cleared since this one's drawing began: it goes back to its own picture)
+void canvasFlush() { if (!drawingOn) return; app::useContext(0); bindTo(where(*drawingOn)); nvgEndFrame(vg); drawingOn = nullptr; }
 static void ensure(Canvas &c) { if (!c.ready) { app::useContext(0); make(c.t, std::max(1, c.w), std::max(1, c.h)); c.ready = true; } }
 static void begin(Canvas &c) {
+  app::useContext(0);
   if (drawingOn == &c) return;
   canvasFlush();
-  app::useContext(0);
   ensure(c);
   bindTo(where(c));
   nvgBeginFrame(vg, (float)c.w, (float)c.h, 1);

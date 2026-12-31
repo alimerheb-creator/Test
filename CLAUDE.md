@@ -30,3 +30,10 @@ four always move together. Whenever the game changes:
 A hook in `.claude/settings.json` blocks a commit where only one of the Android and Windows apps changed. A
 change that really concerns one wrapper only (`android/java`, `windows/*.go`, `ios/`) can say
 `[android-only]`, `[windows-only]` or `[ios-only]` in the commit message.
+
+## Optimize after every big piece of work
+
+The user asked for this: many players' devices are much weaker than the machine the game is built on. Each time
+something big is finished (a mode, a map, a graphics change, a new version of the program), measure what it costs
+(frame time, draw calls, triangles, memory, load time, download size), make it cheaper, and check that the LOW
+setting still runs well before it ships.

@@ -367,6 +367,12 @@ FN(pSet) { Args a(rt); LOCK; if (Node *n = get(a.i(0))) { auto &p = n->p[a.i(1)]
 FN(pGet) { Args a(rt); LOCK; if (Node *n = get(a.i(0))) return num(n->p[a.i(1)].base(now)); return num(0); }
 FN(pEv) { Args a(rt); LOCK; if (Node *n = get(a.i(0))) { auto &p = n->p[a.i(1)]; double t = std::max(a.i(2) == 0 || a.i(2) == 3 ? now : 0, a.num(4)); if ((a.i(2) == 1 || a.i(2) == 2) && p.e.empty()) p.put({0, now, p.v, 0}); p.put({a.i(2), t, a.f(3), a.f(5)}); } return undef(); }
 FN(pCancel) { Args a(rt); LOCK; if (Node *n = get(a.i(0))) { auto &p = n->p[a.i(1)]; double t = a.num(2); float v = p.base(now); while (!p.e.empty() && p.e.back().t >= t) p.e.pop_back(); if (p.e.empty()) p.v = v; } return undef(); }
+FN(aStats) {  // what's sounding, for tests: kind, loudness, and where it goes
+  LOCK;
+  std::string s = std::to_string(nodes.size()) + " nodes";
+  for (auto &q : nodes) { Node *n = q.second.get(); if (n->type == SRC || n->type == OSC) continue; double e = 0; for (int i = 0; i < B; i++) e += n->silent ? 0 : n->L[i] * n->L[i]; e = std::sqrt(e / B); if (e > 0.02) { char b[120]; snprintf(b, sizeof b, " | #%d %d lvl %.3f p0 %.4g in %d out %d ev %d", n->id, n->type, e, n->p[0].base(now), (int)n->in.size(), (int)n->out.size(), (int)n->p[0].e.size()); s += b; } }
+  return str(rt, s);
+}
 FN(aDone) {  // the ones that ended, as text
   std::vector<int> d;
   { LOCK; if (done.empty()) return nul(); d.swap(done); }
@@ -378,7 +384,7 @@ FN(aDone) {  // the ones that ended, as text
 void installAudio(vm::Runtime &rt) {
   Api n(rt, "__n");
 #define A(f) n.fn(#f, f);
-  A(aOpen) A(aRate) A(aTime) A(aRun) A(aNode) A(aFree) A(aLink) A(aCut) A(aSub) A(aStart) A(aStop) A(aLoop) A(aSound) A(aSoundFree) A(aUse) A(aCurve) A(pSet) A(pGet) A(pEv) A(pCancel) A(aDone)
+  A(aOpen) A(aRate) A(aTime) A(aRun) A(aNode) A(aFree) A(aLink) A(aCut) A(aSub) A(aStart) A(aStop) A(aLoop) A(aSound) A(aSoundFree) A(aUse) A(aCurve) A(pSet) A(pGet) A(pEv) A(pCancel) A(aDone) A(aStats)
 #undef A
 }
 void audioReset() { if (dev) SDL_PauseAudioDevice(dev, 1); LOCK; nodes.clear(); sounds.clear(); done.clear(); dest = 0; }
