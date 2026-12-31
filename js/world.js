@@ -382,11 +382,29 @@ function rainSky(p, r) {
   p.haze = (p.haze !== undefined ? +p.haze : 1) * (1 - 0.85 * r);
 }
 
+// Smooth noise for the land's shader, worked out once: a random value at each whole number, and the graphics chip blends
+// between them. (Working it out for every pixel took a good part of the time the ground costs.)
+let _noiseTex = null;
+function noiseTexture() {
+  if (_noiseTex) return _noiseTex;
+  const S = 256, d = new Uint8Array(S * S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; d[y * S + x] = Math.min(255, (v - Math.floor(v)) * 256); }
+  const t = _noiseTex = new THREE.DataTexture(d, S, S, THREE.RedFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+  return t;
+}
+
 export const ATMOSPHERE_PRESETS = {
   dusk: {
     skyTop: '#587a9e', horizon: '#d2bf9f', ground: '#a08f78', sunColor: '#ffd29a', sunLight: '#ffdcb0', sunIntensity: 3.0,
     hemiSky: '#c8d4e0', hemiGround: '#6b5a45', hemiIntensity: 0.8, fogNear: 70, fogFar: 720, clouds: 0.55,
     cloudColor: '#c8bdb3', cloudLit: '#ffebd1', stars: 0, sunElevation: 26, sunAzimuth: -115, exposure: 1.05, envIntensity: 0.55,
+  },
+  // the low sun after a shower: warm light from the side, cold blue in the shade, puddles standing on the ground
+  golden: {
+    skyTop: '#3f6fae', horizon: '#eebc88', ground: '#8f765c', sunColor: '#ffb765', sunLight: '#ffc07c', sunIntensity: 4.0,
+    hemiSky: '#a3bde8', hemiGround: '#7a604c', hemiIntensity: 1.05, fogNear: 90, fogFar: 860, clouds: 0.5,
+    cloudColor: '#a59aa8', cloudLit: '#ffdcae', stars: 0, sunElevation: 17, sunAzimuth: -115, exposure: 1.16, envIntensity: 0.7, wet: 0.5,
   },
   noon: {
     skyTop: '#3f78bd', horizon: '#bcd0dc', ground: '#9a9180', sunColor: '#fff4e0', sunLight: '#fff3e2', sunIntensity: 3.4,
@@ -714,7 +732,8 @@ export class World {
     mat.onBeforeCompile = (sh) => {
       landLit(sh, true);
       const L = this.lightU();
-      sh.uniforms.uCloudT = L.cloudT; sh.uniforms.uCloudAmt = L.cloudAmt; sh.uniforms.uWet = L.wet;
+      sh.uniforms.uCloudT = L.cloudT; sh.uniforms.uCloudAmt = L.cloudAmt; sh.uniforms.uWet = L.wet; sh.uniforms.uRefl = L.refl;
+      sh.uniforms.uNoise = { value: noiseTexture() };
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vTWorld; varying vec3 vTNrm;' + (FIELDS ? '\nattribute float farm; varying float vFarm;' : '') + (AL ? '\nattribute vec2 alp; varying vec2 vAlp;' : '') + (SCRUB ? '\nattribute float scrub; varying float vScrub;' : ''))
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vTNrm = normal;' + (FIELDS ? ' vFarm = farm;' : '') + (AL ? ' vAlp = alp;' : '') + (SCRUB ? ' vScrub = scrub;' : ''));
@@ -731,13 +750,13 @@ export class World {
       }
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
-          varying vec3 vTWorld; varying vec3 vTNrm; uniform float uCloudT; uniform float uCloudAmt; uniform float uWet;
+          varying vec3 vTWorld; varying vec3 vTNrm; uniform float uCloudT; uniform float uCloudAmt; uniform float uWet; uniform float uRefl;
           ${FIELDS ? '#define T_FIELDS\n varying float vFarm; uniform vec3 uField[8]; uniform float uFieldN; uniform vec4 uFieldRot; uniform float uFieldSize; uniform vec3 uHedge;' : ''}
           ${SCRUB ? '#define T_SCRUB\n varying float vScrub; uniform vec3 uSunDir;' : ''}
           ${AL ? '#define T_ALPS\n varying vec2 vAlp; uniform vec3 uSunDir;' + (LOWQ ? '' : '\n#define T_CANOPY') : ''}
           float tHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-          float tNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-            return mix(mix(tHash(i), tHash(i + vec2(1.0, 0.0)), f.x), mix(tHash(i + vec2(0.0, 1.0)), tHash(i + vec2(1.0, 1.0)), f.x), f.y); }`)
+          uniform sampler2D uNoise;
+          float tNoise(vec2 p){ vec2 i = floor(p), f = p - i; return texture2D(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0).r; }`)
         .replace('#include <map_fragment>', `
           vec3 tn = normalize(vTNrm);
           float steep = smoothstep(0.42, 0.8, 1.0 - tn.y);
@@ -819,6 +838,7 @@ export class World {
             diffuseColor.rgb = mix(diffuseColor.rgb, fcol, vFarm * (1.0 - steep));
           }
           #endif
+          if (steep > 0.002) {
           float wob = tNoise(vTWorld.xz * 0.02) * 6.0 + tNoise(vTWorld.xz * 0.11) * 1.5;
           float yy = vTWorld.y + wob;
           float band = tNoise(vec2(yy * 0.45, 0.5)) * 0.6 + tNoise(vec2(yy * 1.7, 3.1)) * 0.4;
@@ -835,6 +855,7 @@ export class World {
           float moss = smoothstep(0.58, 0.82, tNoise(sideW * 0.085 + 5.0)) * (1.0 - smoothstep(0.55, 0.9, 1.0 - tn.y)) * steep;
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * rockMul, steep);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.22, 0.11), moss * 0.5);
+          }
           #ifdef T_ALPS
           #ifdef T_CANOPY
           if (vAlp.x > 0.01) {
@@ -862,19 +883,24 @@ export class World {
           #endif`)
         // rain: the ground darker and glossier, puddles standing in the flat places
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          float tMir = 0.0;
           if (uWet > 0.001) {
             float tWet = uWet * (1.0 - steep * 0.5);
             #ifdef T_ALPS
             tWet *= 1.0 - vAlp.y;
             #endif
-            float tPud = tWet * smoothstep(0.6, 0.72, tNoise(vTWorld.xz * 0.12 + 5.0) * 0.72 + tNoise(vTWorld.xz * 0.47) * 0.28)
+            float tPud = smoothstep(0.0, 0.4, tWet) * smoothstep(0.575 - uWet * 0.04, 0.63, tNoise(vTWorld.xz * 0.12 + 5.0) * 0.72 + tNoise(vTWorld.xz * 0.47) * 0.28)
               * (1.0 - smoothstep(0.02, 0.07, 1.0 - tn.y));
-            diffuseColor.rgb *= 1.0 - tWet * 0.32 - tPud * 0.3;
+            diffuseColor.rgb *= 1.0 - tWet * 0.2 - tPud * 0.35;
             roughnessFactor = mix(roughnessFactor, 0.45, tWet * 0.7);
             roughnessFactor = mix(roughnessFactor, 0.05, tPud);
+            tMir = tPud;
           }`)
+        // (how much of a mirror the ground is, for the puddles in post.js)
+        .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.a = 1.0 - tMir * uRefl;')
         .replace('#include <normal_fragment_begin>', 'vec2 tNUv = steep > 0.5 ? sideUv : vNormalMapUv;\n' + THREE.ShaderChunk.normal_fragment_begin.replaceAll('vNormalMapUv', 'tNUv'))
-        .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('vNormalMapUv', 'tNUv'));
+        .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('vNormalMapUv', 'tNUv')
+          + '\n normal = normalize(mix(normal, nonPerturbedNormal, tMir * 0.94));'); // (standing water is flat)
     };
     mat.customProgramCacheKey = () => (FIELDS ? 'terrain-fields' : 'terrain-cliffs') + (AL ? (LOWQ ? '-alps-lo' : '-alps') : '') + (SCRUB ? '-scrub' : '');
     this.terrain = new THREE.Mesh(geo, mat);
@@ -1500,7 +1526,7 @@ export class World {
   // Light the shaders share: the time for drifting cloud shadows, how cloudy it is, the sun's way and colour (for
   // light through leaves and grass)
   lightU() {
-    return this._lightU || (this._lightU = { cloudT: { value: 0 }, cloudAmt: { value: 0.4 }, wet: { value: 0 }, sunDir: { value: SUN_DIR }, sunCol: { value: new THREE.Color(1, 0.9, 0.75) } });
+    return this._lightU || (this._lightU = { cloudT: { value: 0 }, cloudAmt: { value: 0.4 }, wet: { value: 0 }, refl: { value: 0 }, sunDir: { value: SUN_DIR }, sunCol: { value: new THREE.Color(1, 0.9, 0.75) } });
   }
 
   updateSky(camPos) {

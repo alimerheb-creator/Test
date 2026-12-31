@@ -1383,12 +1383,10 @@
     }
   },
   "atmosphere": {
-    "preset": "dusk",
+    "preset": "golden",
     "sunElevation": 14,
     "clouds": 0.6,
     "fogNear": 50,
-    "fogFar": 620,
-    "horizon": "#d9b48f",
-    "exposure": 1.1
+    "fogFar": 620
   }
 }

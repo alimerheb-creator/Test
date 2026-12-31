@@ -97,7 +97,45 @@ const AOBLUR = `uniform sampler2D tAO; uniform sampler2D tDepth; uniform vec2 ao
     gl_FragColor = vec4(wsum > 0.0 ? sum / wsum : 1.0, texture2D(tAO, vUv).g, 0.0, 1.0);
   }`;
 
-const COMPOSITE = `uniform sampler2D tScene; uniform sampler2D tBloom; uniform sampler2D tRays; uniform float rays; uniform float blur;
+// Mirrors (half resolution): what stands round a puddle, seen in it. The land writes how much of a mirror each point is
+// into the picture's alpha (1 = none, see uRefl in world.js). From such a point the reflected ray is followed through
+// the depth buffer, and where it meets something that is on the screen, that is what the water shows. Where it
+// meets nothing the water keeps the sky it was lit with. a: how much of the mirrored picture there is
+const SSR = `uniform sampler2D tScene; uniform sampler2D tDepth; uniform mat4 proj; uniform mat4 projInv; uniform vec3 up;
+  uniform mat3 camRot; uniform vec3 camPos; uniform float near; uniform float far; uniform float maxDist; uniform float ripple; uniform float time;
+  varying vec2 vUv;
+  float lin(float d){ return near * far / (far - d * (far - near)); }
+  void main(){
+    float m = 1.0 - texture2D(tScene, vUv).a, d0 = texture2D(tDepth, vUv).r;
+    if (m < 0.03 || d0 >= 0.99999) { gl_FragColor = vec4(0.0); return; }
+    vec4 p4 = projInv * vec4(vUv * 2.0 - 1.0, d0 * 2.0 - 1.0, 1.0);
+    vec3 P = p4.xyz / p4.w, V = normalize(P), W = camRot * P + camPos;
+    // hardly moving water; rain makes rings on it
+    vec3 nw = vec3(sin(W.x * 5.3 + W.z * 2.1 + time * 1.1) + sin(W.z * 9.7 - time * 1.7), 0.0, cos(W.z * 4.9 - W.x * 2.7 + time * 1.3) + sin(W.x * 11.3 + time * 1.9)) * ripple;
+    vec3 N = normalize(up + (nw * camRot)), R = reflect(V, N);
+    float t = maxDist;
+    if (R.z > 0.0) t = min(t, (-near * 1.5 - P.z) / R.z);
+    vec3 A = P + up * 0.015 * -P.z * 0.1, B = A + R * max(t, 0.01);
+    vec4 ha = proj * vec4(A, 1.0), hb = proj * vec4(B, 1.0);
+    vec2 ua = ha.xy / ha.w * 0.5 + 0.5, ub = hb.xy / hb.w * 0.5 + 0.5, du = ub - ua;
+    float ia = 1.0 / -A.z, ib = 1.0 / -B.z, s1 = 1.0;
+    if (du.x > 0.0) s1 = min(s1, (1.0 - ua.x) / du.x); else if (du.x < 0.0) s1 = min(s1, -ua.x / du.x);
+    if (du.y > 0.0) s1 = min(s1, (1.0 - ua.y) / du.y); else if (du.y < 0.0) s1 = min(s1, -ua.y / du.y);
+    float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float lo = 0.0, hi = 0.0, zp = -A.z; bool hit = false;
+    for (int i = 0; i < STEPS; i++) {
+      float s = s1 * (float(i) + 0.35 + jit * 0.65) / float(STEPS), z = 1.0 / mix(ia, ib, s), sz = lin(texture2D(tDepth, ua + du * s).r);
+      if (z > sz && min(z, zp) < sz + 0.6 + sz * 0.03) { hi = s; hit = true; break; }
+      lo = s; zp = z;
+    }
+    if (!hit) { gl_FragColor = vec4(0.0); return; }
+    for (int i = 0; i < 5; i++) { float s = (lo + hi) * 0.5; if (1.0 / mix(ia, ib, s) > lin(texture2D(tDepth, ua + du * s).r)) hi = s; else lo = s; }
+    vec2 h = ua + du * hi, e = smoothstep(vec2(0.0), vec2(0.06), h) * smoothstep(vec2(0.0), vec2(0.06), 1.0 - h);
+    float a = e.x * e.y;
+    gl_FragColor = vec4(min(texture2D(tScene, h).rgb, vec3(12.0)) * a, a);
+  }`;
+
+const COMPOSITE = `uniform sampler2D tScene; uniform sampler2D tSSR; uniform bool useSSR; uniform vec3 upC; uniform sampler2D tBloom; uniform sampler2D tRays; uniform float rays; uniform float blur;
   uniform float bloomStrength; uniform float exposure; uniform float vignette; uniform float grain; uniform float sharpen; uniform float time;
   uniform float saturation; uniform float hurt; uniform float lowHp; uniform float aspect;
   uniform vec2 sunPos; uniform float sunVis; uniform bool useBloom;
@@ -178,6 +216,15 @@ const COMPOSITE = `uniform sampler2D tScene; uniform sampler2D tBloom; uniform s
       float mu = max(dot(normalize(camRot * (vd.xyz / vd.w)), sunDirW), 0.0);
       col += hazeCol * ah.g * (0.12 + pow(mu, 6.0) * 0.8 + pow(mu, 40.0) * 1.2);
     }
+    if (useSSR) {
+      // the puddles: water mirrors more the flatter you look at it
+      float m = clamp(1.0 - texture2D(tScene, uv).a, 0.0, 1.0);
+      if (m > 0.03) {
+        vec4 sr = texture2D(tSSR, uv), vd = projInvC * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
+        float f = 0.08 + 0.9 * pow(1.0 - clamp(-dot(normalize(vd.xyz / vd.w), upC), 0.0, 1.0), 3.0);
+        if (sr.a > 0.001) col = mix(col, sr.rgb / sr.a, sr.a * m * f);
+      }
+    }
     if (useBloom) col += texture2D(tBloom, uv).rgb * bloomStrength;
     if (rays > 0.001) col += texture2D(tRays, uv).rgb * rays * vec3(1.0, 0.86, 0.66);
     // Sun glare and lens ghosts
@@ -232,10 +279,15 @@ export class PostFX {
       sunPos: { value: new THREE.Vector2(-1, -1) }, sunVis: { value: 0 },
       tAO: { value: null }, useAO: { value: false }, aoStrength: { value: 0.65 }, tDepth: { value: null }, vmMask: { value: false },
       heat: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, heatN: { value: 0 }, useFXAA: { value: false }, texelS: { value: new THREE.Vector2() },
+      tSSR: { value: null }, useSSR: { value: false }, upC: { value: new THREE.Vector3(0, 1, 0) },
       hazeCol: { value: new THREE.Vector3() }, sunDirW: { value: new THREE.Vector3(0, 1, 0) }, camRot: { value: new THREE.Matrix3() }, projInvC: { value: new THREE.Matrix4() },
     });
     this.aoBlurMat = mat(AOBLUR, { tAO: { value: null }, tDepth: { value: null }, aoTexel: { value: new THREE.Vector2() }, near: { value: 0.1 }, far: { value: 1500 } });
     this.aoMats = {};
+    this.ssrMat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: SSR, defines: { STEPS: 20 }, depthTest: false, depthWrite: false, uniforms: {
+      tScene: { value: null }, tDepth: { value: null }, proj: { value: new THREE.Matrix4() }, projInv: { value: new THREE.Matrix4() }, up: { value: new THREE.Vector3() },
+      camRot: { value: new THREE.Matrix3() }, camPos: { value: new THREE.Vector3() }, near: { value: 0.1 }, far: { value: 1500 }, maxDist: { value: 220 }, ripple: { value: 0.004 }, time: { value: 0 } } });
+    this.ssr = 0;
     const gl = renderer.getContext();
     this.hdr = renderer.capabilities.isWebGL2 && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
     this.maxSamples = renderer.capabilities.isWebGL2 ? Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 0) : 0;
@@ -260,10 +312,12 @@ export class PostFX {
     this.compMat.uniforms.exposure.value = this.hdr ? e : 1.0;
   }
 
-  configure({ samples, bloom, ao }) {
+  configure({ samples, bloom, ao, ssr }) {
     this.samples = Math.min(samples, this.maxSamples);
     this.bloom = bloom;
     this.ao = this.renderer.capabilities.isWebGL2 ? ao || 0 : 0;
+    this.ssr = this.renderer.capabilities.isWebGL2 && this.hdr ? ssr || 0 : 0;   // (how many steps along each ray; 0: no mirrored things, only sky)
+    if (this.ssr && this.ssrMat.defines.STEPS !== this.ssr) { this.ssrMat.defines.STEPS = this.ssr; this.ssrMat.needsUpdate = true; }
     this.w = 0; // force rebuild on next setSize
   }
 
@@ -273,8 +327,9 @@ export class PostFX {
     this.dispose();
     const type = this.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
     this.rtScene = new THREE.WebGLRenderTarget(w, h, { type, samples: this.samples, depthBuffer: true });
+    if (this.ao || this.ssr) this.rtScene.depthTexture = new THREE.DepthTexture(w, h);
+    if (this.ssr) this.rtSSR = new THREE.WebGLRenderTarget(Math.max(1, w >> 1), Math.max(1, h >> 1), { type, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     if (this.ao) {
-      this.rtScene.depthTexture = new THREE.DepthTexture(w, h);
       const o = { type: THREE.UnsignedByteType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
       this.rtAO = new THREE.WebGLRenderTarget(Math.max(1, w >> 1), Math.max(1, h >> 1), o);
       this.rtAO2 = new THREE.WebGLRenderTarget(Math.max(1, w >> 1), Math.max(1, h >> 1), o);
@@ -296,7 +351,8 @@ export class PostFX {
   dispose() {
     if (this.rtScene) { if (this.rtScene.depthTexture) this.rtScene.depthTexture.dispose(); this.rtScene.dispose(); }
     if (this.rtAO) { this.rtAO.dispose(); this.rtAO2.dispose(); }
-    this.rtAO = this.rtAO2 = null;
+    if (this.rtSSR) this.rtSSR.dispose();
+    this.rtAO = this.rtAO2 = this.rtSSR = null;
     if (this.rtRays) this.rtRays.dispose();
     this.rtRays = null;
     for (const t of this.mips) t.dispose();
@@ -318,7 +374,7 @@ export class PostFX {
     r.clear();
     r.render(scene, camera);
     const cu = this.compMat.uniforms;
-    cu.useAO.value = false;
+    cu.useAO.value = cu.useSSR.value = false;
     if (this.rtAO && fx.ao !== false) {
       const am = this._aoMat(this.ao), au = am.uniforms, dt = this.rtScene.depthTexture;
       au.tDepth.value = dt;
@@ -338,6 +394,16 @@ export class PostFX {
       bu.near.value = camera.near; bu.far.value = camera.far;
       this._pass(this.aoBlurMat, this.rtAO2);
       cu.tAO.value = this.rtAO2.texture; cu.tDepth.value = dt; cu.useAO.value = true; cu.vmMask.value = !!vm;
+    }
+    if (this.rtSSR && fx.mirror > 0.01) {
+      const su = this.ssrMat.uniforms;
+      su.tScene.value = this.rtScene.texture; su.tDepth.value = this.rtScene.depthTexture;
+      su.proj.value.copy(camera.projectionMatrix); su.projInv.value.copy(camera.projectionMatrixInverse);
+      su.camRot.value.setFromMatrix4(camera.matrixWorld); su.camPos.value.setFromMatrixPosition(camera.matrixWorld);
+      su.up.value.set(0, 1, 0).transformDirection(camera.matrixWorldInverse);
+      su.near.value = camera.near; su.far.value = camera.far; su.time.value = fx.time % 1000; su.ripple.value = 0.003 + 0.02 * (fx.rain || 0);
+      this._pass(this.ssrMat, this.rtSSR);
+      cu.tSSR.value = this.rtSSR.texture; cu.upC.value.copy(su.up.value); cu.projInvC.value.copy(camera.projectionMatrixInverse); cu.useSSR.value = true;
     }
     if (vm) { r.setRenderTarget(this.rtScene); r.clearDepth(); r.render(vm.scene, vm.cam); }
 

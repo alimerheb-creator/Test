@@ -64,8 +64,18 @@ function tex(canvas, srgb = true) {
   const t = new THREE.CanvasTexture(canvas);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  t.anisotropy = 16;
+  t.anisotropy = sharp;
+  made.push(t);
   return t;
+}
+
+// How sharp surfaces stay when you look along them (a road into the distance). It costs a lot: at 16 the ground takes
+// about twice as long to draw as at 2, so each graphics setting has its own (`aniso` in QUALITY)
+let sharp = 16;
+const made = [];
+export function setTextureSharpness(n) {
+  sharp = n;
+  for (const t of made) if (t.anisotropy !== n) { t.anisotropy = n; if (t.version > 0) t.needsUpdate = true; }
 }
 
 const clamp255 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);

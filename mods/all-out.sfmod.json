@@ -48,7 +48,7 @@
     }
   },
   "atmosphere": {
-    "preset": "noon",
+    "preset": "golden",
     "fogNear": 800,
     "fogFar": 3600,
     "clouds": 0.5

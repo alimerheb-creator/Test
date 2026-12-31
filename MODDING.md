@@ -290,7 +290,7 @@ Tune the bot skill levels `easy`, `normal` and `hard`: `reaction` (`[min, max]` 
 
 ### `atmosphere`
 
-`preset`: `dusk` (default), `noon`, `overcast` or `night`. Any of these override the preset: colours
+`preset`: `golden` (the game's own: low warm sun on wet ground), `dusk` (used when you name none), `noon`, `overcast` or `night`. `wet` (0 to 1) makes puddles that mirror what stands round them. Any of these override the preset: colours
 `skyTop`, `horizon`, `ground`, `sunColor`, `sunLight`, `hemiSky`, `hemiGround`, `cloudColor`, `cloudLit`;
 numbers `sunIntensity`, `hemiIntensity`, `fogNear`, `fogFar`, `clouds` (0–1), `stars` (0–2),
 `sunElevation` (degrees), `sunAzimuth` (degrees), `exposure`, `envIntensity`, and `rain`: `1` rain or `2` a storm

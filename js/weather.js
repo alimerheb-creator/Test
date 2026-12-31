@@ -9,7 +9,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const BOX = new THREE.Vector3(48, 30, 48);
 // how often each sky rains by itself when WEATHER is AUTO: [rain, storm]
-const CHANCE = { overcast: [0.45, 0.2], night: [0.14, 0.06], dusk: [0.1, 0.04], noon: [0.07, 0.02] };
+const CHANCE = { overcast: [0.45, 0.2], night: [0.14, 0.06], dusk: [0.1, 0.04], golden: [0.1, 0.04], noon: [0.07, 0.02] };
 const FLASH = new THREE.Color('#d8e0ff');
 const _c = new THREE.Color(), _v = new THREE.Vector3();
 
@@ -137,7 +137,10 @@ export class Weather {
     this.lastCam.copy(cam.position);
     const on = this.amt > 0.01 && !under;
     this.mesh.visible = on;
-    W.lightU().wet.value = this.amt;
+    // (some skies come after a shower: the ground is still wet)
+    const wet = g.usePost && W.atmosphere && +W.atmosphere.wet || 0;
+    W.lightU().wet.value = Math.max(this.amt, wet * (1 - this.amt));
+    W.lightU().refl.value = g.usePost && g.post && g.post.ssr ? 1 : 0;
     if (A.setRain) A.setRain(under ? 0 : this.amt, this.cover);
     if (!on) { this._bolt(dt, false); this.splash.update(dt); return; }
 

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { DEFAULT_SETTINGS, BOT_NAMES, CLASS_ORDER, CLASSES, HQS, QUALITY, VEHICLES, ATMOSPHERE, RULES, VEGETATION, PLAY_HALF } from './config.js';
 import { Emitter, loadSettings, saveSettings, rand, clamp } from './util.js';
 import { World } from './world.js';
-import { weatherMaterial } from './textures.js';
+import { weatherMaterial, setTextureSharpness } from './textures.js';
 import { Buildings } from './buildings.js';
 import { Towers } from './towers.js';
 import { Weather } from './weather.js';
@@ -187,6 +187,7 @@ export class Game extends Emitter {
   applyQuality() {
     const Q = this.qualityPreset();
     this.renderer.setPixelRatio(this.topPixelRatio());
+    setTextureSharpness(Q.aniso || 4);
     // (the softer shadow filter takes several times the samples: not on phones and tablets)
     this.renderer.shadowMap.type = this.isTouch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     const shadows = Q.shadows > 0;
@@ -197,7 +198,7 @@ export class Game extends Emitter {
     this.world.setShadowQuality(Math.max(512, Q.shadows), Q.shadowExtent);
     if (needsRecompile) this.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
     this.grass.setCount(Math.round(Q.grass * VEGETATION.grass));
-    this.post.configure({ samples: Q.msaa, bloom: Q.bloom, ao: Q.ao });
+    this.post.configure({ samples: Q.msaa, bloom: Q.bloom, ao: Q.ao, ssr: Q.ssr });
     this.usePost = Q.post;
     this._resize();
   }
@@ -554,6 +555,7 @@ export class Game extends Emitter {
   _postParams(dt) {
     const fx = this.fx || (this.fx = { time: 0, hurt: 0, lowHp: 0, sunPos: new THREE.Vector2(), sunVis: 0, sunCheck: 0, sunTarget: 0 });
     fx.time = this.time;
+    fx.mirror = this.world.atmosphere && this.renderer.getPixelRatio() < this.topPixelRatio() * 0.8 ? 0 : this.world.lightU().wet.value; fx.rain = this.weather.amt;
     const cam = this.camera, P = this.player;
     const playing = (this.state === 'playing' || this.state === 'paused') && P && P.state === 'alive';
     fx.hurt = playing ? this.hud.hurtFlash : 0;

@@ -134,7 +134,7 @@ const SCHEMA = {
     hemiGround: colorStr, cloudColor: colorStr, cloudLit: colorStr,
     sunIntensity: num(0, 10), hemiIntensity: num(0, 5), fogNear: num(0, 2000), fogFar: num(10, 4000), clouds: num(0, 1),
     stars: num(0, 2), sunElevation: num(3, 89), sunAzimuth: num(-360, 360), exposure: num(0.2, 4), envIntensity: num(0, 3),
-    rain: num(0, 2),
+    rain: num(0, 2), wet: num(0, 1),
   },
   terrain: { seed: num(0, 1000000), hills: num(0, 4), bumps: num(0, 4), mountains: num(0, 3), valley: num(-5, 5), level: num(-80, 80), deep: num(1, 6) },
   palette: { grass: colorStr, grass2: colorStr, dirt: colorStr, rock: colorStr, peak: colorStr, town: colorStr, road: colorStr, sand: colorStr, seabed: colorStr, sea: colorStr, shallows: colorStr, forest: colorStr, snow: colorStr },
@@ -267,6 +267,12 @@ function coerceModel(value, path, key) {
 }
 
 const KEY_RE = /^[a-z][a-z0-9_]{0,23}$/;
+
+// The game's own sky is golden hour, on wet ground. A map or mission that changes some of the sky without naming a
+// preset was made on top of the plain dusk one, so that is what it gets.
+function oldSky(next) {
+  if (!next.preset && ATMOSPHERE.preset === 'golden' && Object.keys(ATMOSPHERE).length === 1 && Object.keys(next).some((k) => k !== 'rain' && k !== 'wet')) next.preset = 'dusk';
+}
 
 export function slugify(s) {
   return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'mod';
@@ -945,7 +951,7 @@ export class ModManager {
     if (mod.atmosphere !== undefined) {
       const next = {};
       applyFields(next, mod.atmosphere, SCHEMA.atmosphere, 'atmosphere', tables, log);
-      if (next.preset) for (const k of Object.keys(ATMOSPHERE)) delete ATMOSPHERE[k];
+      oldSky(next); if (next.preset) for (const k of Object.keys(ATMOSPHERE)) delete ATMOSPHERE[k];
       Object.assign(ATMOSPHERE, next);
     }
     // a battle's picked map (or mode) can bring its own weather on top
@@ -954,7 +960,7 @@ export class ModManager {
       if (isObj(ms) && isObj(ms.atmosphere)) {
         const next = {};
         applyFields(next, ms.atmosphere, SCHEMA.atmosphere, 'map.atmosphere', tables, log);
-        if (next.preset) for (const k of Object.keys(ATMOSPHERE)) delete ATMOSPHERE[k];
+        oldSky(next); if (next.preset) for (const k of Object.keys(ATMOSPHERE)) delete ATMOSPHERE[k];
         Object.assign(ATMOSPHERE, next);
       }
     }
@@ -1246,7 +1252,7 @@ export class ModManager {
         const log = [];
         applyFields(next, opts, SCHEMA.atmosphere, 'setAtmosphere', {}, log);
         if (log.length) report(new Error(log.join('; ')));
-        if (next.preset) for (const k of Object.keys(ATMOSPHERE)) delete ATMOSPHERE[k];
+        oldSky(next); if (next.preset) for (const k of Object.keys(ATMOSPHERE)) delete ATMOSPHERE[k];
         Object.assign(ATMOSPHERE, next);
         const atm = g.world.applyAtmosphere(ATMOSPHERE);
         g.exposure = atm.exposure;
