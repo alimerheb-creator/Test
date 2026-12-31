@@ -1,15 +1,17 @@
 missing glColorMaski
 graphics: Apple Software Renderer, OpenGL ES 3.0 APPLE-21.1.1
-started in 9 ms
-started in 259 ms
-2026-12-31 20:09:15.878 SixthFront[24954:74796] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x10a81ae00>.
-2026-12-31 20:09:15.879 SixthFront[24954:74796] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x10a81ae00>.
-0 frames a second: game 6.6 ms, page 1044.3 ms
+started in 12 ms
+started in 739 ms
+2026-12-31 20:53:55.556 SixthFront[22762:71547] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x10c81a400>.
+2026-12-31 20:53:55.570 SixthFront[22762:71547] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x10c81a400>.
+0 frames a second: game 10.7 ms, page 865.8 ms
 warning THREE.WebGLRenderer: EXT_color_buffer_float extension not supported.
-0 frames a second: game 63387.1 ms, page 1159.1 ms
-TEST {"t":72,"state":"loading","quality":"auto","touch":true,"view":"1210x834@2","pixels":"300x150","calls":1,"sound":"none"}
-0 frames a second: game 5760.3 ms, page 1304.5 ms
-TEST {"t":79,"state":"loading","quality":"auto","touch":true,"view":"1210x834@2","pixels":"300x150","calls":1,"sound":"none"}
-0 frames a second: game 44220.6 ms, page 1205.0 ms
-TEST {"t":124,"state":"loading","quality":"auto","touch":true,"view":"1210x834@2","pixels":"300x150","calls":1,"sound":"none"}
-com.sixthfront.nativegame: 24954
+0 frames a second: game 51832.2 ms, page 836.4 ms
+TEST {"t":60,"state":"loading","quality":"auto","touch":true,"view":"1210x834@2","pixels":"300x150","calls":1,"sound":"none"}
+0 frames a second: game 4895.7 ms, page 829.6 ms
+TEST {"t":66,"state":"loading","quality":"auto","touch":true,"view":"1210x834@2","pixels":"300x150","calls":1,"sound":"none"}
+0 frames a second: game 40975.1 ms, page 709.0 ms
+TEST {"t":108,"state":"loading","quality":"auto","touch":true,"view":"1210x834@2","pixels":"300x150","calls":1,"sound":"none"}
+0 frames a second: game 31976.0 ms, page 9761.9 ms
+TEST {"t":150,"state":"menu","quality":"auto","touch":true,"view":"1210x834@2","pixels":"1475x1016","calls":1,"sound":"none"}
+com.sixthfront.nativegame: 22762
