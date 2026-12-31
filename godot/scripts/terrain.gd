@@ -5,6 +5,8 @@ extends RefCounted
 ## map is five times bigger: valleys and ridges, crags and snow up high, pine woods, and mountains all round.
 
 const D := preload("res://scripts/data.gd")
+const Plants := preload("res://scripts/plants.gd")
+const LAYERS := ["grass", "dirt", "rock", "sand"]
 static var n1: FastNoiseLite
 static var n2: FastNoiseLite
 static var n3: FastNoiseLite
@@ -22,6 +24,14 @@ static var desert := false
 static var has_oasis := false
 static var oasis := Vector2.ZERO
 static var air := false
+## The grass: its squares and the material they share (none on an Aviation map).
+static var _grass: Array[MultiMeshInstance3D] = []
+static var _grass_mat: ShaderMaterial
+static var _tufts: MultiMesh
+static var _ground: ShaderMaterial
+## The full trees and their shadows, and the light ones that take their place farther off.
+static var _full: Array[MultiMeshInstance3D] = []
+static var _light: Array[MultiMeshInstance3D] = []
 
 
 static func setup() -> void:
@@ -169,20 +179,41 @@ static func _color(x: float, z: float, h: float, ny: float) -> Color:
 		var sr := Color(0.55, 0.46, 0.36).lerp(Color(0.66, 0.57, 0.45), n)
 		s = s.lerp(sr, smoothstep(0.16, 0.3, 1.0 - ny))
 		return s.lerp(sr, smoothstep(26.0, 45.0, h) * 0.7)
-	var c := Color(0.33, 0.37, 0.2).lerp(Color(0.46, 0.44, 0.27), n)
+	var c := Color(0.27, 0.36, 0.15).lerp(Color(0.41, 0.44, 0.21), n)
 	c = c.lerp(Color(0.47, 0.4, 0.3), clampf(n3.get_noise_2d(x, z) * 1.5, 0.0, 1.0) * 0.6)
 	var rock := Color(0.44, 0.42, 0.4).lerp(Color(0.56, 0.54, 0.5), n)
 	c = c.lerp(rock, smoothstep(0.16, 0.3, 1.0 - ny))
 	return c.lerp(rock, smoothstep(26.0, 45.0, h) * 0.8)
 
 
-static func _mesh(x0: float, step: float, n: int, hts: PackedFloat32Array, hole: float, roads: bool) -> ArrayMesh:
+## What the ground is made of at (x, z): how much grass, bare earth, rock and sand (snow, on an Aviation map).
+static func _soil(x: float, z: float, h: float, ny: float) -> Color:
+	var n := n2.get_noise_2d(x * 1.7, z * 1.7) * 0.5 + 0.5
+	if air:
+		var cr := maxf(smoothstep(0.35, 0.6, 1.0 - ny), smoothstep(260.0, 340.0, h + n * 30.0))
+		var snow := smoothstep(370.0, 420.0, h + n * 40.0) * smoothstep(0.45, 0.25, 1.0 - ny)
+		return Color(1.0 - cr, 0.0, cr * (1.0 - snow), snow)
+	var rock := maxf(smoothstep(0.16, 0.3, 1.0 - ny), smoothstep(26.0, 45.0, h) * 0.75)
+	if desert:
+		var g := 0.0
+		if has_oasis:
+			var od := Vector2(x, z).distance_to(oasis)
+			g = (1.0 - smoothstep(25.0, 70.0, od)) * clampf(0.55 + n3.get_noise_2d(x * 2.0, z * 2.0), 0.0, 1.0)
+		var e := clampf(n3.get_noise_2d(x, z) * 1.5, 0.0, 1.0) * 0.5
+		return Color(g, e * (1.0 - g), 0.0, (1.0 - e) * (1.0 - g)).lerp(Color(0, 0, 1, 0), rock)
+	var d := clampf(n3.get_noise_2d(x, z) * 1.5, 0.0, 1.0) * 0.7
+	return Color(1.0 - d, d, 0.0, 0.0).lerp(Color(0, 0, 1, 0), rock)
+
+
+static func _mesh(x0: float, step: float, n: int, hts: PackedFloat32Array, hole: float, roads: bool, pics := {}) -> ArrayMesh:
 	var v := PackedVector3Array()
 	var nm := PackedVector3Array()
 	var c := PackedColorArray()
 	v.resize(n * n)
 	nm.resize(n * n)
 	c.resize(n * n)
+	var so := PackedColorArray()
+	so.resize(n * n)
 	for j in n:
 		for i in n:
 			var k := j * n + i
@@ -194,6 +225,7 @@ static func _mesh(x0: float, step: float, n: int, hts: PackedFloat32Array, hole:
 			v[k] = Vector3(x, h, z)
 			nm[k] = nrm
 			c[k] = _color(x, z, h, nrm.y)
+			so[k] = _soil(x, z, h, nrm.y)
 	if roads:
 		# paint the roads along each segment: dirt, or a town's asphalt
 		var rc := Color(0.5, 0.42, 0.32) if desert else Color(0.4, 0.33, 0.25)
@@ -216,6 +248,20 @@ static func _mesh(x0: float, step: float, n: int, hts: PackedFloat32Array, hole:
 						var k := jj * n + ii
 						var d := Vector2(x0 + ii * step, x0 + jj * step).distance_to(p)
 						c[k] = c[k].lerp(rc, (1.0 - smoothstep(2.0, 4.5, d)) * 0.85)
+						so[k] = so[k].lerp(Color(0, 1, 0, 0), 1.0 - smoothstep(2.0, 5.5, d))
+	var cu := PackedByteArray()
+	cu.resize(n * n * 4)
+	for k in n * n:
+		cu[k * 4] = int(clampf(so[k].r, 0.0, 1.0) * 255.0)
+		cu[k * 4 + 1] = int(clampf(so[k].g, 0.0, 1.0) * 255.0)
+		cu[k * 4 + 2] = int(clampf(so[k].b, 0.0, 1.0) * 255.0)
+		cu[k * 4 + 3] = int(clampf(so[k].a, 0.0, 1.0) * 255.0)
+	if roads:
+		# (the grass reads the same as pictures)
+		pics["soil"] = Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, cu)
+		pics["tints"] = Image.create(n, n, false, Image.FORMAT_RGB8)
+		for k in n * n:
+			pics["tints"].set_pixel(k % n, k / n, c[k])
 	var idx := PackedInt32Array()
 	for j in n - 1:
 		for i in n - 1:
@@ -223,14 +269,61 @@ static func _mesh(x0: float, step: float, n: int, hts: PackedFloat32Array, hole:
 				continue
 			var a := j * n + i
 			idx.append_array([a, a + 1, a + n, a + 1, a + n + 1, a + n])
+	return _surface(v, nm, c, cu, idx)
+
+
+static func _surface(v: PackedVector3Array, nm: PackedVector3Array, c: PackedColorArray, cu: PackedByteArray, idx: PackedInt32Array) -> ArrayMesh:
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = v
 	arr[Mesh.ARRAY_NORMAL] = nm
 	arr[Mesh.ARRAY_COLOR] = c
+	arr[Mesh.ARRAY_CUSTOM0] = cu
 	arr[Mesh.ARRAY_INDEX] = idx
 	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	return m
+
+
+## Cuts a ground mesh of n x n points into squares q quads across, each drawn only when it's in view (or its shadow is).
+static func _squares(w: Node3D, mesh: ArrayMesh, n: int, q: int, mat: Material) -> void:
+	var a := mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var nm: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	var c: PackedColorArray = a[Mesh.ARRAY_COLOR]
+	var cu: PackedByteArray = a[Mesh.ARRAY_CUSTOM0]
+	var k := q + 1
+	var idx := PackedInt32Array()
+	for j in q:
+		for i in q:
+			var p := j * k + i
+			idx.append_array([p, p + 1, p + k, p + 1, p + k + 1, p + k])
+	for sj in (n - 1) / q:
+		for si in (n - 1) / q:
+			var sv := PackedVector3Array()
+			var sn := PackedVector3Array()
+			var sc := PackedColorArray()
+			var su := PackedByteArray()
+			for j in k:
+				var from := (sj * q + j) * n + si * q
+				sv.append_array(v.slice(from, from + k))
+				sn.append_array(nm.slice(from, from + k))
+				sc.append_array(c.slice(from, from + k))
+				su.append_array(cu.slice(from * 4, (from + k) * 4))
+			var mi := MeshInstance3D.new()
+			mi.mesh = _surface(sv, sn, sc, su, idx)
+			mi.material_override = mat
+			w.add_child(mi)
+
+
+static func _ground_mat(tile: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/ground.gdshader")
+	for l in LAYERS:
+		m.set_shader_parameter(l + "_t", load("res://textures/%s.png" % l))
+		m.set_shader_parameter(l + "_n", load("res://textures/%s_n.png" % l))
+	m.set_shader_parameter("tile", tile)
+	_ground = m
 	return m
 
 
@@ -295,10 +388,13 @@ static func woods(x: float, z: float) -> float:
 
 static func build(w: Node3D) -> void:
 	setup()
+	_grass.clear()
+	_full.clear()
+	_light.clear()
 	if air:
 		_build_air(w)
 		return
-	var mat: StandardMaterial3D = w.detail_mat()
+	var mat := _ground_mat(3.2)
 	# the battlefield: 600 m across at 3 m spacing, with collision
 	var N := 201
 	var hts := PackedFloat32Array()
@@ -306,10 +402,8 @@ static func build(w: Node3D) -> void:
 	for j in N:
 		for i in N:
 			hts[j * N + i] = height(-300.0 + i * 3.0, -300.0 + j * 3.0)
-	var inner := MeshInstance3D.new()
-	inner.mesh = _mesh(-300.0, 3.0, N, hts, 0.0, true)
-	inner.material_override = mat
-	w.add_child(inner)
+	var pics := {}
+	_squares(w, _mesh(-300.0, 3.0, N, hts, 0.0, true, pics), N, 50, mat)
 	var sb := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var hs := HeightMapShape3D.new()
@@ -332,22 +426,81 @@ static func build(w: Node3D) -> void:
 	var outer := MeshInstance3D.new()
 	outer.mesh = _mesh(-660.0, 12.0, M, ho, 294.0, false)
 	outer.material_override = mat
+	outer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # (too far out for its shadows to reach)
 	w.add_child(outer)
 	_vegetation(w)
+	pics["heights"] = Image.create_from_data(N, N, false, Image.FORMAT_RF, hts.to_byte_array())
+	_make_grass(w, pics)
 
 
-## A date palm: a trunk that leans out near the top and a crown of drooping fronds.
-static func _palm() -> Array:
-	var bark := Color(0.4, 0.32, 0.23)
-	var parts := [[_cyl(0.17, 0.22, 4.0, 7), _at(2.0), bark],
-		[_cyl(0.15, 0.17, 3.4, 7), Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, 5.69, 0.2)), bark.darkened(0.08)],
-		[_sphere(0.4, 6, 4), Transform3D(Basis(), Vector3(0, 7.3, 0.4)), Color(0.38, 0.27, 0.14)]]
-	var top := Vector3(0, 7.4, 0.41)
-	for i in 10:
-		var b := Basis(Vector3.UP, i * TAU / 10.0 + 0.3) * Basis(Vector3.RIGHT, [0.3, 0.55, 0.8, -0.35][i % 4])
-		parts.append([_sphere(1.0, 6, 3), Transform3D(b * Basis.from_scale(Vector3(0.34, 0.06, 1.6)), top + b * Vector3(0, 0, 1.45)),
-			Color(0.3, 0.37, 0.16).lightened(0.05 * (i % 3))])
-	return parts
+## Grass over the whole battlefield: one 16 m square of tufts, used again and again (turned, so it doesn't show); the
+## shader sets each tuft on the ground and leaves out those on roads, rock, bare earth and in buildings.
+static func _make_grass(w: Node3D, pics: Dictionary) -> void:
+	var keep := Image.create(600, 600, false, Image.FORMAT_L8)
+	keep.fill(Color.WHITE)
+	var out := func(x: float, z: float, hx: float, hz: float) -> void:
+		keep.fill_rect(Rect2i(int(floor(x - hx + 300.0)), int(floor(z - hz + 300.0)), int(ceil(hx * 2.0)) + 1, int(ceil(hz * 2.0)) + 1), Color.BLACK)
+	for b in D.BUILDINGS:
+		out.call(b[0], b[1], b[2] * 1.6 + 0.5, b[3] * 1.6 + 0.5)
+	for p in D.PADS:
+		out.call(p[0], p[1], 8.0, 8.0)
+	for p in D.PROPS:
+		if PROP_HALF.has(p[0]) and p[0] in ["container", "dome", "wagon"]:
+			var e: Vector2 = PROP_HALF[p[0]]
+			out.call(p[1], p[2], e.y if p[3] else e.x, e.x if p[3] else e.y)
+	_grass_mat = ShaderMaterial.new()
+	_grass_mat.shader = preload("res://shaders/grass.gdshader")
+	_grass_mat.set_shader_parameter("blades", load("res://textures/blades.png"))
+	_grass_mat.set_shader_parameter("keep", ImageTexture.create_from_image(keep))
+	for k in ["heights", "soil", "tints"]:
+		_grass_mat.set_shader_parameter(k, ImageTexture.create_from_image(pics[k]))
+	var g := RandomNumberGenerator.new()
+	g.seed = 31
+	_tufts = MultiMesh.new()
+	_tufts.transform_format = MultiMesh.TRANSFORM_3D
+	_tufts.mesh = Plants.grass_tuft()
+	_tufts.instance_count = 900
+	for i in 900:
+		var b := Basis(Vector3.UP, g.randf() * TAU).scaled(Vector3(1, g.randf_range(0.65, 1.25), 1))
+		_tufts.set_instance_transform(i, Transform3D(b, Vector3(g.randf_range(-8, 8), 0, g.randf_range(-8, 8))))
+	for j in 32:
+		for i in 32:
+			var x := -248.0 + i * 16.0
+			var z := -248.0 + j * 16.0
+			var lush := 0.0
+			for q in [[-6, -6], [6, -6], [0, 0], [-6, 6], [6, 6]]:
+				lush = maxf(lush, (pics["soil"] as Image).get_pixel(int((x + q[0] + 300.0) / 3.0), int((z + q[1] + 300.0) / 3.0)).r)
+			if lush < 0.25:
+				continue
+			var y := height(x, z)
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = _tufts
+			mi.material_override = _grass_mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.custom_aabb = AABB(Vector3(-9, y - 7.0, -9), Vector3(18, 15, 18))
+			mi.position = Vector3(x, 0, z)
+			mi.rotation.y = (g.randi() % 4) * PI / 2.0
+			w.add_child(mi)
+			_grass.append(mi)
+
+
+## The scenery at quality level q: how plain the ground is, how far out the full trees go, and how thick the grass is and
+## how far out it's drawn.
+static func detail(q: int, mobile: bool) -> void:
+	_ground.set_shader_parameter("cheap", q == 0 or mobile and q == 1)
+	var near: float = [45.0, 75.0, 100.0, 140.0][q] * (0.7 if mobile else 1.0)
+	for m in _full:
+		m.visibility_range_end = near
+	for m in _light:
+		m.visibility_range_begin = near
+	if air or _grass.is_empty():
+		return
+	var reach: float = [0.0, 30.0, 45.0, 62.0][q] * (0.7 if mobile else 1.0)
+	_tufts.visible_instance_count = [0, 420, 700, 900][q] / (2 if mobile else 1)
+	_grass_mat.set_shader_parameter("reach", maxf(reach, 1.0))
+	for m in _grass:
+		m.visible = reach > 0.0
+		m.visibility_range_end = reach + 13.0
 
 
 static func _vegetation(w: Node3D) -> void:
@@ -355,18 +508,11 @@ static func _vegetation(w: Node3D) -> void:
 	var trees: float = L["trees"]
 	var bushes: float = L["bushes"]
 	var rocks: float = L["rocks"]
-	var leaf := Color(0.16, 0.24, 0.12)
-	var bark := Color(0.28, 0.21, 0.15)
-	# in the desert, dusty olive scrub and sandstone, as the web game paints them
-	var crown := [Color(0.42, 0.4, 0.24), Color(0.46, 0.43, 0.26)] if desert else [Color(0.24, 0.3, 0.14), Color(0.27, 0.33, 0.16)]
-	var shrub := Color(0.47, 0.42, 0.26) if desert else Color(0.25, 0.3, 0.15)
-	var stone := Color(0.6, 0.5, 0.39) if desert else Color(0.45, 0.43, 0.4)
-	var conifer := merge([[_cyl(0.12, 0.2, 3.0), _at(1.5), bark], [_cyl(0.0, 1.7, 3.2), _at(3.4), leaf],
-		[_cyl(0.0, 1.3, 2.6), _at(4.8), leaf.lightened(0.05)], [_cyl(0.0, 0.85, 2.0), _at(6.0), leaf.lightened(0.1)]])
-	var leafy := merge([[_cyl(0.14, 0.22, 3.4), _at(1.7), bark], [_sphere(1.9), _at(4.2, Vector3(1, 0.85, 1)), crown[0]],
-		[_sphere(1.3), _at(5.4, Vector3(1, 0.9, 1)), crown[1]]])
-	var bush := merge([[_sphere(0.8, 7, 4), _at(0.3, Vector3(1, 0.6, 1)), shrub]])
-	var rock := merge([[_sphere(1.0, 6, 4), _at(0.0, Vector3(1, 0.6, 1)), stone]])
+	# (dusty olive scrub and sandstone in the desert)
+	var needles := Plants.leaf_mat("spruce", Color(0.92, 1.0, 0.86), 1.35, 0.1)
+	var leaves := Plants.leaf_mat("leaves", Color(1.0, 0.86, 0.66) if desert else Color(0.78, 0.98, 0.8), 0.85)
+	var shrub := Plants.leaf_mat("leaves", Color(1.0, 0.84, 0.62) if desert else Color(0.76, 0.95, 0.74), 0.8, 0.05)
+	var stone := Color(0.62, 0.52, 0.4) if desert else Color(0.5, 0.48, 0.45)
 	var sets := {"conifer": [], "leafy": [], "bush": [], "rock": [], "palm": []}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 99
@@ -422,43 +568,74 @@ static func _vegetation(w: Node3D) -> void:
 		c.position = Vector3(x, y + 3.5, z)
 		trunks.add_child(c)
 		n += 1
-	var vmat := StandardMaterial3D.new()
-	vmat.vertex_color_use_as_albedo = true
-	vmat.vertex_color_is_srgb = true
-	vmat.roughness = 0.95
-	var meshes := {"conifer": conifer, "leafy": leafy, "bush": bush, "rock": rock}
+	var meshes := {"conifer": [Plants.spruce(needles, false), Plants.spruce(needles, true)],
+		"leafy": [Plants.broadleaf(leaves, false), Plants.broadleaf(leaves, true)], "bush": [Plants.bush(shrub)], "rock": [Plants.rock(stone)]}
 	if has_oasis:
-		meshes["palm"] = merge(_palm())
-	for kind in sets:
-		if sets[kind].is_empty():
+		meshes["palm"] = [Plants.palm(Plants.leaf_mat("palm", Color(0.82, 0.95, 0.78), 0.85, 0.2))]
+	for kind in meshes:
+		var inside := []
+		var outside := []
+		for t in sets[kind]:
+			(inside if maxf(absf(t.origin.x), absf(t.origin.z)) < 300.0 else outside).append(t)
+		if meshes[kind].size() == 1:
+			_cells(w, meshes[kind][0], sets[kind], 150.0, 230.0 if kind == "bush" else (420.0 if kind == "rock" else 0.0))
 			continue
+		# full trees near the camera, light ones beyond (and always out where you can't go)
+		var full := _cells(w, meshes[kind][0], inside, 60.0)
+		for c in full:
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var shade := _cells(w, meshes[kind][1], inside, 60.0)
+		for c in shade:
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		_full.append_array(full)
+		_full.append_array(shade)
+		_light.append_array(_cells(w, meshes[kind][1], inside, 60.0))
+		for c in _cells(w, meshes[kind][1], outside, 300.0):
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Plants a mesh at every place in the list, in squares size metres across that are drawn only up to end metres away
+## (0: no limit), so what's out of sight or range costs nothing.
+static func _cells(w: Node3D, mesh: Mesh, list: Array, size: float, end := 0.0) -> Array[MultiMeshInstance3D]:
+	var cells := {}
+	var made: Array[MultiMeshInstance3D] = []
+	for t in list:
+		var k := Vector2i(floori(t.origin.x / size), floori(t.origin.z / size))
+		if not cells.has(k):
+			cells[k] = []
+		cells[k].append(t)
+	for k in cells:
+		var at := Vector3((k.x + 0.5) * size, 0.0, (k.y + 0.5) * size)
+		at.y = height(at.x, at.z)
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = meshes[kind]
-		var list: Array = sets[kind]
-		mm.instance_count = list.size()
-		for i in list.size():
-			mm.set_instance_transform(i, list[i])
+		mm.mesh = mesh
+		mm.instance_count = cells[k].size()
+		for i in cells[k].size():
+			var t: Transform3D = cells[k][i]
+			mm.set_instance_transform(i, Transform3D(t.basis, t.origin - at))
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
-		mi.material_override = vmat
+		mi.position = at
+		mi.visibility_range_end = end
+		# (the same box for the full and the light trees, so they change over at the same distance)
+		mi.custom_aabb = AABB(Vector3(-size * 0.5 - 3.0, -25.0, -size * 0.5 - 3.0), Vector3(size + 6.0, 60.0, size + 6.0))
 		w.add_child(mi)
+		made.append(mi)
+	return made
 
 
 ## An Aviation map: 4 km across at 16 m spacing (with collision, for bullets and missiles), the mountains round it out
 ## to 6.4 km at 80 m, and the pine woods.
 static func _build_air(w: Node3D) -> void:
-	var mat: StandardMaterial3D = w.detail_mat()
+	var mat := _ground_mat(14.0)
 	var N := 257
 	var hts := PackedFloat32Array()
 	hts.resize(N * N)
 	for j in N:
 		for i in N:
 			hts[j * N + i] = height(-2048.0 + i * 16.0, -2048.0 + j * 16.0)
-	var inner := MeshInstance3D.new()
-	inner.mesh = _mesh(-2048.0, 16.0, N, hts, 0.0, false)
-	inner.material_override = mat
-	w.add_child(inner)
+	_squares(w, _mesh(-2048.0, 16.0, N, hts, 0.0, false), N, 64, mat)
 	var sb := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var hs := HeightMapShape3D.new()
@@ -486,10 +663,7 @@ static func _build_air(w: Node3D) -> void:
 
 ## Pines in the woods' patches, off the crags and below the tree line, kept off the airbases; seen out to 2.5 km.
 static func _forest(w: Node3D) -> void:
-	var bark := Color(0.26, 0.2, 0.15)
-	var leaf := Color(0.12, 0.19, 0.1)
-	var pine := merge([[_cyl(0.25, 0.4, 4.0, 5), _at(2.0), bark], [_cyl(0.0, 3.0, 7.0, 6), _at(6.5), leaf],
-		[_cyl(0.0, 2.2, 5.0, 6), _at(9.6), leaf.lightened(0.06)]])
+	var pine := Plants.spruce(Plants.leaf_mat("spruce", Color(0.86, 0.96, 0.82), 1.1, 0.0), true)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 99
 	var want := 2500 if w.mobile else 6000
@@ -504,11 +678,7 @@ static func _forest(w: Node3D) -> void:
 		var y := height(x, z)
 		if y > 230.0 or near_flat(x, z, 30.0) or absf(height(x + 6.0, z) - height(x - 6.0, z)) > 7.0:
 			continue
-		list.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.9, 1.6)), Vector3(x, y - 0.3, z)))
-	var vmat := StandardMaterial3D.new()
-	vmat.vertex_color_use_as_albedo = true
-	vmat.vertex_color_is_srgb = true
-	vmat.roughness = 0.95
+		list.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(1.2, 2.2)), Vector3(x, y - 0.3, z)))
 	# in 500 m squares, each drawn (and left out beyond its range or out of sight) on its own
 	var cells := {}
 	for t in list:
@@ -527,7 +697,6 @@ static func _forest(w: Node3D) -> void:
 			mm.set_instance_transform(i, Transform3D(t.basis, t.origin - at))
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
-		mi.material_override = vmat
 		mi.visibility_range_end = 1600.0 if w.mobile else 2600.0
 		mi.visibility_range_end_margin = 200.0
 		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF

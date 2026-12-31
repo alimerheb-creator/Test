@@ -119,6 +119,8 @@ func _part(parent: Node3D, kind: String, size: Vector3, pos: Vector3, rx: float,
 		var pm := CapsuleMesh.new()
 		pm.radius = size.x
 		pm.height = size.y
+		pm.radial_segments = 16
+		pm.rings = 4
 		mi.mesh = pm
 		rx += PI / 2
 	elif kind == "c":
@@ -182,6 +184,8 @@ func _build_gun(id: String) -> Node3D:
 	_part(g, "b", Vector3(0.05, 0.06, 0.09), front, 0.0, w.mat("glove"))
 	var fa := MeshInstance3D.new()
 	var fb := CapsuleMesh.new()
+	fb.radial_segments = 16
+	fb.rings = 4
 	fb.radius = 0.042
 	fb.height = 0.4
 	fa.mesh = fb
@@ -361,6 +365,8 @@ func _build_knife() -> void:
 	_part(knife, "p", Vector3(0.012, 0.05, 0), Vector3(-0.024, 0.024, -0.012), 0.0, w.mat("glove"))
 	_forearm = MeshInstance3D.new()
 	var fm := CapsuleMesh.new()
+	fm.radial_segments = 16
+	fm.rings = 4
 	fm.radius = 0.042
 	fm.height = 0.38
 	_forearm.mesh = fm

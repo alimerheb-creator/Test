@@ -139,7 +139,7 @@ func _input(e: InputEvent) -> void:
 			elif b == "ads":
 				ads_on = not ads_on
 			elif b == "gfx":
-				w.set_quality((w.quality + 1) % 4)
+				w.choose_quality((w.quality + 1) % 4)
 			elif b != "":
 				_taps[b] = true
 			elif e.position.x < size.x * 0.42:

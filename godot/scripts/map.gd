@@ -146,19 +146,25 @@ static func building(b: Array, idx: int) -> void:
 static func sandbags(c: Vector3, length: float, rot: float) -> void:
 	var sb := box(c + Vector3(0, 0.5, 0), Vector3(length, 1.0, 0.7), "sandbag", rot)
 	sb.get_child(1).queue_free()
+	# (all the bags in one draw)
 	var cm := CapsuleMesh.new()
 	cm.radius = 0.17
 	cm.height = 0.62
+	cm.radial_segments = 10
+	cm.rings = 2
 	var n := int(length / 0.58)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = cm
+	mm.instance_count = n * 3
 	for row in 3:
 		for i in n:
-			var mi := MeshInstance3D.new()
-			mi.mesh = cm
-			mi.material_override = W.mat("sandbag")
-			sb.add_child(mi)
-			mi.position = Vector3(-length / 2.0 + 0.3 + i * 0.58 + (0.29 if row % 2 == 1 and i < n - 1 else 0.0), -0.38 + row * 0.24, 0)
-			mi.rotation = Vector3(0, randf_range(-0.12, 0.12), PI / 2)
-			mi.scale = Vector3(0.75, 1.0, 1.0)
+			mm.set_instance_transform(row * n + i, Transform3D(Basis.from_euler(Vector3(0, randf_range(-0.12, 0.12), PI / 2)) * Basis.from_scale(Vector3(0.75, 1.0, 1.0)),
+				Vector3(-length / 2.0 + 0.3 + i * 0.58 + (0.29 if row % 2 == 1 and i < n - 1 else 0.0), -0.38 + row * 0.24, 0)))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = W.mat("sandbag")
+	sb.add_child(mi)
 
 
 ## A part of the cover in material m: merged with the rest of that material's into one mesh at the end of props().

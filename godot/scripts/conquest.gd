@@ -51,6 +51,7 @@ func setup(world: Node, start_tickets: int) -> void:
 		tm.inner_radius = f["radius"] - 0.35
 		tm.outer_radius = f["radius"]
 		tm.rings = 64
+		tm.ring_segments = 6
 		ring.mesh = tm
 		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		w.add_child(ring)

@@ -19,6 +19,7 @@ const MapScript := preload("res://scripts/map.gd")
 const TerrainScript := preload("res://scripts/terrain.gd")
 const ConquestScript := preload("res://scripts/conquest.gd")
 const GroundScript := preload("res://scripts/ground.gd")
+const GuardScript := preload("res://scripts/guard.gd")
 const QNAMES := ["LOW", "MEDIUM", "HIGH", "ULTRA"]
 
 var fplus := true
@@ -53,6 +54,11 @@ var _soldier_mat: StandardMaterial3D
 
 func _ready() -> void:
 	I = self
+	method = RenderingServer.get_current_rendering_method()
+	if GuardScript.start(get_tree(), method):
+		process_mode = Node.PROCESS_MODE_DISABLED
+		return
+	add_child(GuardScript.new())
 	randomize()
 	if keep.is_empty():
 		# the battle and map chosen last time (the menu saves them)
@@ -68,7 +74,6 @@ func _ready() -> void:
 	var air := D.battle == "air"
 	ProjScript.aams.clear()
 	ProjScript.ordnance.clear()
-	method = RenderingServer.get_current_rendering_method()
 	fplus = method == "forward_plus"
 	mobile = OS.has_feature("mobile")
 	per_team = keep.get("size", (4 if mobile else 6) if air else (8 if mobile else 12))
@@ -108,7 +113,10 @@ func _ready() -> void:
 	add_child(ml)
 	menu = MenuScript.new()
 	ml.add_child(menu)
-	set_quality(keep.get("gfx", 1 if mobile or not fplus else 2))
+	# (the graphics level chosen last time; MEDIUM to begin with, and LOW after a crash)
+	var gf := ConfigFile.new()
+	gf.load("user://settings.cfg")
+	set_quality(keep.get("gfx", 0 if GuardScript.low() else gf.get_value("game", "gfx", 1)))
 	menu.sel_class = keep.get("class", menu.sel_class)
 	menu.show_main()
 	for a in OS.get_cmdline_user_args():
@@ -278,7 +286,7 @@ func reload(i: int, air := D.battle == "air") -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F2:
-		set_quality((quality + 1) % 4)
+		choose_quality((quality + 1) % 4)
 
 
 func mat(n: String) -> Material:
@@ -321,6 +329,7 @@ func _make_environment() -> void:
 	sky_mat.shader = preload("res://shaders/golden_sky.gdshader")
 	sky_mat.set_shader_parameter("sun_tint", L["sun_color"])
 	sky_mat.set_shader_parameter("ground", L["ground"])
+	sky_mat.set_shader_parameter("wisps", load("res://textures/wisps.png"))
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	env = Environment.new()
@@ -360,6 +369,16 @@ func _make_environment() -> void:
 	add_child(we)
 
 
+## The player picked a graphics level: use it and remember it.
+func choose_quality(q: int) -> void:
+	set_quality(q)
+	GuardScript.chose(quality)
+	var cf := ConfigFile.new()
+	cf.load("user://settings.cfg")
+	cf.set_value("game", "gfx", quality)
+	cf.save("user://settings.cfg")
+
+
 func set_quality(q: int) -> void:
 	quality = clampi(q, 0, 3)
 	var vp := get_viewport()
@@ -377,6 +396,7 @@ func set_quality(q: int) -> void:
 	sun.light_angular_distance = 0.5 if quality >= 3 else 0.0
 	RenderingServer.directional_shadow_atlas_set_size(4096 if quality >= 2 else 2048, true)
 	vp.msaa_3d = Viewport.MSAA_2X if not fplus and quality >= 2 else Viewport.MSAA_DISABLED
+	TerrainScript.detail(quality, mobile)
 	if method == "gl_compatibility":
 		return
 	vp.use_taa = fplus and quality >= 2

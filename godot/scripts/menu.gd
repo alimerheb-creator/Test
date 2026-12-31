@@ -79,7 +79,7 @@ func _pick(kind: String, v) -> void:
 		"size":
 			w.per_team = v
 		"gfx":
-			w.set_quality(v)
+			w.choose_quality(v)
 		"spawn":
 			sel_spawn = v
 		"mode":
