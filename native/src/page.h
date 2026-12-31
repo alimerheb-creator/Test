@@ -64,7 +64,7 @@ struct Style {
   Disp disp = D_INLINE;
   uint8_t pos = 0;  // 1 relative, 2 absolute, 3 fixed, 4 sticky
   bool borderBox = false;
-  Len top, right, bottom, left, w, h, minW, minH, maxW, maxH, m[4], p[4], basis, gapR, gapC;  // sides: top right bottom left
+  Len top, right, bottom, left, w, h, minW, minH, maxW, maxH, m[4] = {Len::of(0), Len::of(0), Len::of(0), Len::of(0)}, p[4] = {Len::of(0), Len::of(0), Len::of(0), Len::of(0)}, basis, gapR, gapC;  // sides: top right bottom left
   float bw[4] = {0, 0, 0, 0};
   Color bc[4];
   uint8_t bs[4] = {0, 0, 0, 0};  // 0 none, 1 solid, 2 dashed

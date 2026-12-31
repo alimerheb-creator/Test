@@ -91,7 +91,7 @@ struct Args {
 };
 
 inline Ret num(double d) { return vm::HermesValue::encodeUntrustedNumberValue(d); }
-inline Ret boolean(bool b) { return vm::HermesValue::encodeBoolValue(b); }
+inline Ret truth(bool b) { return vm::HermesValue::encodeBoolValue(b); }
 inline Ret nul() { return vm::HermesValue::encodeNullValue(); }
 inline Ret undef() { return vm::HermesValue::encodeUndefinedValue(); }
 Ret str(vm::Runtime &rt, const std::string &s);

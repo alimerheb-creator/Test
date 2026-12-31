@@ -197,9 +197,9 @@ void setLock(bool on) { if (on == locked) return; locked = on; SDL_SetRelativeMo
 FN(hLog) { Args a(rt); std::string s = a.str(1); app::log("%s%.3900s", a.i(0) == 2 ? "ERROR " : a.i(0) == 1 ? "warning " : "", s.c_str()); return undef(); }
 FN(hNow) { (void)rt; return num(app::now()); }
 FN(hLock) { Args a(rt); setLock(a.b(0)); return undef(); }
-FN(hLocked) { (void)rt; return boolean(locked); }
-FN(hFull) { Args a(rt); int k = a.i(0); if (k < 2 && (k == 1) != full) { full = k == 1; SDL_SetWindowFullscreen(app::window, full ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0); } return boolean(full); }
-FN(hHidden) { (void)rt; return boolean(hiddenNow); }
+FN(hLocked) { (void)rt; return truth(locked); }
+FN(hFull) { Args a(rt); int k = a.i(0); if (k < 2 && (k == 1) != full) { full = k == 1; SDL_SetWindowFullscreen(app::window, full ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0); } return truth(full); }
+FN(hHidden) { (void)rt; return truth(hiddenNow); }
 FN(hView) { Args a(rt); return num(a.i(0) == 0 ? page::vw : a.i(0) == 1 ? page::vh : app::scale); }
 FN(hOs) {
 #ifdef _WIN32

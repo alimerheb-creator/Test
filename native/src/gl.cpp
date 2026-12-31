@@ -237,14 +237,14 @@ FN(shaderSource) {
 }
 FN(getShaderInfoLog) { BEGIN; char l[4096] = ""; gl.GetShaderInfoLog((GLuint)a.i64(0), sizeof l, nullptr, l); return str(rt, l); }
 FN(getProgramInfoLog) { BEGIN; char l[4096] = ""; gl.GetProgramInfoLog((GLuint)a.i64(0), sizeof l, nullptr, l); return str(rt, l); }
-FN(getShaderParameter) { BEGIN; GLint v = 0; GLenum e = (GLenum)a.i64(1); gl.GetShaderiv((GLuint)a.i64(0), e, &v); return e == GLC::COMPILE_STATUS || e == GLC::DELETE_STATUS ? boolean(v) : num(v); }
+FN(getShaderParameter) { BEGIN; GLint v = 0; GLenum e = (GLenum)a.i64(1); gl.GetShaderiv((GLuint)a.i64(0), e, &v); return e == GLC::COMPILE_STATUS || e == GLC::DELETE_STATUS ? truth(v) : num(v); }
 FN(getProgramParameter) {
   BEGIN;
   GLint v = 0;
   GLenum e = (GLenum)a.i64(1);
-  if (e == 0x91B1) return boolean(true);
+  if (e == 0x91B1) return truth(true);
   gl.GetProgramiv((GLuint)a.i64(0), e, &v);
-  return e == GLC::LINK_STATUS || e == GLC::VALIDATE_STATUS || e == GLC::DELETE_STATUS ? boolean(v) : num(v);
+  return e == GLC::LINK_STATUS || e == GLC::VALIDATE_STATUS || e == GLC::DELETE_STATUS ? truth(v) : num(v);
 }
 FN(param) {
   BEGIN;
@@ -268,7 +268,7 @@ FN(param) {
   if (e == GLC::VIEWPORT || e == GLC::SCISSOR_BOX) return num(v[a.i(1)]);
   return num(v[0]);
 }
-FN(hasExtension) { BEGIN; return boolean(hasExt(a.str(0).c_str())); }
+FN(hasExtension) { BEGIN; return truth(hasExt(a.str(0).c_str())); }
 
 #define UNI(name, G, T, K) FN(name) { BEGIN; if (a.none(0)) return undef(); Bytes b = a.bytes(1); \
   if (b) { gl.G((GLint)a.i64(0), (GLsizei)(b.n / (sizeof(T) * K)), (const T *)b.p); return undef(); } \
@@ -484,7 +484,7 @@ static Ret glOpen(void *, vm::Runtime &rt) {
 #define X(n, v) api.value(#n, (double)(uint32_t)(v));
 #include "gl_consts.inc"
 #undef X
-  return boolean(true);
+  return truth(true);
 }
 
 void installGL(vm::Runtime &rt) {

@@ -31,12 +31,18 @@ same(join(gen, 'pack.S'), `#ifdef __APPLE__\n#define S(x) _##x\n.const\n#else\n#
 
 const defs = '-DNDEBUG -DHERMESVM_ALLOW_CONCURRENT_GC -DHERMESVM_ALLOW_INLINE_ASM -DHERMESVM_INDIRECT_THREADING -DHERMESVM_LOG_HEAP_SEGMENT_SIZE=22 -DHERMES_CHECK_NATIVE_STACK -DHERMES_ENABLE_DIRECT_BCGEN -DHERMES_ENABLE_UNICODE_REGEXP_PROPERTY_ESCAPES -DHERMES_PLATFORM_UNICODE=HERMES_PLATFORM_UNICODE_LITE -DHERMES_USE_BOOST_CONTEXT=1 -DSTATIC_HERMES';
 const inc = [`${H}/external`, `${H}/include`, `${HT}/include`, `${HT}/lib/config`, `${H}/external/llvh/include`, `${H}/external/llvh/gen/include`, `${HT}/external/llvh/include`, `${H}/public`, `${H}/API`, `${H}/API/jsi`, join(here, 'third_party'), join(here, 'src'), win ? join(SDL, 'include') : '/usr/include/SDL2', ...(win ? [join(SDL, 'include/SDL2')] : [])].map((d) => `-I${d}`).join(' ');
-const base = `-fno-strict-aliasing -fno-strict-overflow -ffunction-sections -fdata-sections -w ${defs} ${inc}`;
-const cc = win ? 'x86_64-w64-mingw32-gcc-posix' : 'clang', cxx = win ? 'x86_64-w64-mingw32-g++-posix' : 'clang++';
+const base = `-fno-strict-aliasing -fno-strict-overflow -ffunction-sections -fdata-sections -w ${defs} ${win ? '-D_USE_MATH_DEFINES -D_WINDOWS -D__USE_MINGW_SETJMP_NON_SEH=1 ' : ''}${inc}`;
+const cc = win ? 'x86_64-w64-mingw32-gcc-posix' : 'clang', ucc = win ? 'clang --target=x86_64-w64-mingw32' : 'clang', cxx = win ? 'x86_64-w64-mingw32-g++-posix' : 'clang++';
 const boost = `${HT}/external/boost/boost_1_86_0/libs/context/libboost_context.a`, jsi = `${HT}/jsi/libjsi.a`;
 const libs = win
   ? `-static -mwindows -Wl,--stack,33554432 -Wl,--gc-sections -s ${join(gen, 'windows/res.o')} ${HT}/lib/libhermesvm_a.a ${boost} ${jsi} ${SDL}/lib/libSDL2.a -lopengl32 -lwinhttp -lcomdlg32 -lgdi32 -limm32 -lole32 -loleaut32 -lsetupapi -lversion -lwinmm -luuid -lcfgmgr32 -lhid -ldbghelp -lpsapi -lbcrypt`
   : `-Wl,--gc-sections ${HT}/lib/libhermesvm_a.a ${boost} ${jsi} -lSDL2 -lGL -lpthread -ldl -lz`;
+if (win) {
+  const v = JSON.parse(readFileSync(join(here, '../package.json'), 'utf8')).version, q = `${v.split('.').join(',')},0`;
+  same(join(out, 'app.manifest'), '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0"><compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1"><application><supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/></application></compatibility><application xmlns="urn:schemas-microsoft-com:asm.v3"><windowsSettings><activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage></windowsSettings></application><trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges><requestedExecutionLevel level="asInvoker" uiAccess="false"/></requestedPrivileges></security></trustInfo></assembly>\n');
+  same(join(out, 'res.rc'), `1 ICON "${join(here, 'assets/icon.ico')}"\n1 24 "${join(out, 'app.manifest')}"\n1 VERSIONINFO\nFILEVERSION ${q}\nPRODUCTVERSION ${q}\nBEGIN\nBLOCK "StringFileInfo"\nBEGIN\nBLOCK "040904b0"\nBEGIN\nVALUE "FileDescription", "Sixth Front"\nVALUE "ProductName", "Sixth Front"\nVALUE "FileVersion", "${v}"\nVALUE "ProductVersion", "${v}"\nEND\nEND\nBLOCK "VarFileInfo"\nBEGIN\nVALUE "Translation", 0x409, 1200\nEND\nEND\n`);
+  run('x86_64-w64-mingw32-windres', join(out, 'res.rc'), '-O', 'coff', '-o', join(out, 'res.o'));
+}
 const objs = [], lines = [];
 const add = (src, rule) => { const o = join(out, relative(here, src).replace(/[\\/]/g, '_') + '.o'); objs.push(o); lines.push(`build ${o}: ${rule} ${src}`); if (/\.S$/.test(src)) lines[lines.length - 1] += ` | ${src.includes('pack.S') ? join(gen, 'pack.bin') : join(dirname(src), 'strings.bin')}`; };
 for (const f of readdirSync(join(here, 'src'))) if (f.endsWith('.cpp')) add(join(here, 'src', f), 'cxx');
@@ -53,7 +59,7 @@ rule c
   depfile = $out.d
   description = $in
 rule unit
-  command = ${cc} ${quick ? '-O1' : '-O2'} ${base} -MMD -MF $out.d -c $in -o $out
+  command = ${ucc} ${quick ? '-O1' : '-O2'} ${base} -MMD -MF $out.d -c $in -o $out
   depfile = $out.d
   description = $in
 rule link

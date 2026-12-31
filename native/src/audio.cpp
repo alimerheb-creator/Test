@@ -336,7 +336,7 @@ FN(aOpen) {
 }
 FN(aRate) { (void)rt; return num(rate); }
 FN(aTime) { (void)rt; return num(now); }
-FN(aRun) { Args a(rt); running = a.b(0); if (dev) SDL_PauseAudioDevice(dev, !running); return boolean(dev != 0); }
+FN(aRun) { Args a(rt); running = a.b(0); if (dev) SDL_PauseAudioDevice(dev, !running); return truth(dev != 0); }
 FN(aNode) {
   Args a(rt);
   LOCK;

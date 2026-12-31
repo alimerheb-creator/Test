@@ -194,22 +194,22 @@ struct Canvas {
 struct Grad { bool radial; float a[6]; Vec<Stop> stops; };
 static std::unordered_map<int, Canvas> all;
 static Vec<Grad> grads;
-static Canvas *open = nullptr;  // whose frame is running
+static Canvas *drawingOn = nullptr;  // whose frame is running
 static Target spareA, spareB, copyT;
 
 static Canvas *get(int id) { auto i = all.find(id); return i == all.end() ? nullptr : &i->second; }
-void canvasFlush() { if (!open) return; app::useContext(0); nvgEndFrame(vg); open = nullptr; }
+void canvasFlush() { if (!drawingOn) return; app::useContext(0); nvgEndFrame(vg); drawingOn = nullptr; }
 static Target &where(Canvas &c) { return c.clips.empty() ? c.t : c.clips.back()->t; }
 static void bindTo(Target &t) { gl.BindFramebuffer(GL_FRAMEBUFFER, t.fbo); gl.Viewport(0, 0, t.w, t.h); }
 static void ensure(Canvas &c) { if (!c.ready) { app::useContext(0); make(c.t, std::max(1, c.w), std::max(1, c.h)); c.ready = true; } }
 static void begin(Canvas &c) {
-  if (open == &c) return;
+  if (drawingOn == &c) return;
   canvasFlush();
   app::useContext(0);
   ensure(c);
   bindTo(where(c));
   nvgBeginFrame(vg, (float)c.w, (float)c.h, 1);
-  open = &c;
+  drawingOn = &c;
 }
 static void apply(Canvas &c) {
   St &s = c.s;
@@ -334,8 +334,8 @@ static void ellipse(Canvas &c, float x, float y, float rx, float ry, float rot, 
 #define FN(name) static Ret name(void *, vm::Runtime &rt)
 #define C2 Args a(rt); Canvas *cp = get(a.i(0)); if (!cp) return undef(); Canvas &c = *cp; St &s = c.s; (void)s
 FN(cNew) { Args a(rt); int id = a.i(0); auto i = all.find(id); if (i != all.end()) return undef(); Canvas &c = all[id]; c.w = std::max(1, a.i(1, 300)); c.h = std::max(1, a.i(2, 150)); c.s.font.size = 10; return undef(); }
-FN(cSize) { C2; if (open == &c) canvasFlush(); app::useContext(0); int w = std::max(1, a.i(1)), h = std::max(1, a.i(2)); for (auto &q : c.clips) drop(q->t); c.clips.clear(); if (w == c.w && h == c.h && c.ready) { bindTo(c.t); gl.Disable(GL_SCISSOR_TEST); gl.ColorMask(1, 1, 1, 1); gl.ClearColor(0, 0, 0, 0); gl.Clear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT); } else { drop(c.t); c.ready = false; } c.w = w; c.h = h; c.s = St(); c.s.font.size = 10; c.stack.clear(); c.path.clear(); return undef(); }
-FN(cFree) { Args a(rt); int id = a.i(0); Canvas *c = get(id); if (!c) return undef(); if (open == c) canvasFlush(); app::useContext(0); drop(c->t); for (auto &q : c->clips) drop(q->t); all.erase(id); return undef(); }
+FN(cSize) { C2; if (drawingOn == &c) canvasFlush(); app::useContext(0); int w = std::max(1, a.i(1)), h = std::max(1, a.i(2)); for (auto &q : c.clips) drop(q->t); c.clips.clear(); if (w == c.w && h == c.h && c.ready) { bindTo(c.t); gl.Disable(GL_SCISSOR_TEST); gl.ColorMask(1, 1, 1, 1); gl.ClearColor(0, 0, 0, 0); gl.Clear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT); } else { drop(c.t); c.ready = false; } c.w = w; c.h = h; c.s = St(); c.s.font.size = 10; c.stack.clear(); c.path.clear(); return undef(); }
+FN(cFree) { Args a(rt); int id = a.i(0); Canvas *c = get(id); if (!c) return undef(); if (drawingOn == c) canvasFlush(); app::useContext(0); drop(c->t); for (auto &q : c->clips) drop(q->t); all.erase(id); return undef(); }
 FN(cSave) { C2; c.stack.push_back(s); return undef(); }
 FN(cRestore) {
   C2;
@@ -343,7 +343,7 @@ FN(cRestore) {
   St to = c.stack.back();
   c.stack.pop_back();
   while ((int)c.clips.size() > to.layer) {  // what was drawn inside the shape goes onto what's under it
-    if (open == &c) canvasFlush();
+    if (drawingOn == &c) canvasFlush();
     auto q = std::move(c.clips.back());
     c.clips.pop_back();
     begin(c);
@@ -403,7 +403,7 @@ FN(cClear) {
   float x = a.f(1), y = a.f(2), w = a.f(3), h = a.f(4), X, Y, X2, Y2;
   pt(s.t, x, y, X, Y); pt(s.t, x + w, y + h, X2, Y2);
   if (X <= 0.5f && Y <= 0.5f && X2 >= c.w - 0.5f && Y2 >= c.h - 0.5f && s.t[1] == 0 && !s.scis) {  // all of it: quicker
-    if (open == &c) { nvgCancelFrame(vg); open = nullptr; }
+    if (drawingOn == &c) { nvgCancelFrame(vg); drawingOn = nullptr; }
     app::useContext(0);
     ensure(c);
     bindTo(where(c));
@@ -436,7 +436,7 @@ FN(cClip) {
     }
   }
   if (p.empty()) return undef();
-  if (open == &c) canvasFlush();
+  if (drawingOn == &c) canvasFlush();
   app::useContext(0);
   auto q = std::make_unique<Clip2>();
   q->path = p;
@@ -513,7 +513,7 @@ static bool source(int id, Canvas *self, int &img, int &w, int &h) {
   if (GLCanvas *g = glCanvas(id)) { canvasFlush(); g->present(); app::useContext(0); static std::unordered_map<GLuint, int> m; auto i = m.find(g->tex); if (i == m.end()) i = m.emplace(g->tex, nvgFromTex(vg, g->tex, g->w, g->h, NVG_IMAGE_FLIPY | NVG_IMAGE_PREMULTIPLIED | NVG_IMAGE_NODELETE)).first; img = i->second; w = g->w; h = g->h; return true; }
   Canvas *c = get(id);
   if (!c) return false;
-  if (open == c || c == self) canvasFlush();
+  if (drawingOn == c || c == self) canvasFlush();
   app::useContext(0);
   ensure(*c);
   w = c->w; h = c->h; img = c->t.img;
@@ -542,7 +542,7 @@ FN(cImage) {
 bool canvasPixels(int id, int &w, int &h, std::vector<uint8_t> &out) {
   Canvas *c = get(id);
   if (!c) return false;
-  if (open == c) canvasFlush();
+  if (drawingOn == c) canvasFlush();
   app::useContext(0);
   ensure(*c);
   w = c->w; h = c->h;
@@ -569,7 +569,7 @@ FN(cGet) {  // (canvas, x, y, w, h, into)
   return undef();
 }
 static void upload(Canvas &c, const uint8_t *p, int x, int y, int w, int h) {
-  if (open == &c) canvasFlush();
+  if (drawingOn == &c) canvasFlush();
   app::useContext(0);
   ensure(c);
   int x0 = std::max(0, -x), x1 = std::min(w, c.w - x), y0 = std::max(0, -y), y1 = std::min(h, c.h - y);
@@ -642,7 +642,7 @@ void canvasReset() {
   for (auto &g : glImgs) nvgDeleteImage(vg, g.second.first);
   glImgs.clear();
 }
-void canvasFree(int id) { Canvas *c = get(id); if (!c) return; if (open == c) canvasFlush(); app::useContext(0); drop(c->t); for (auto &q : c->clips) drop(q->t); all.erase(id); }
+void canvasFree(int id) { Canvas *c = get(id); if (!c) return; if (drawingOn == c) canvasFlush(); app::useContext(0); drop(c->t); for (auto &q : c->clips) drop(q->t); all.erase(id); }
 
 void installCanvas(vm::Runtime &rt) {
   Api n(rt, "__n");
@@ -651,4 +651,4 @@ void installCanvas(vm::Runtime &rt) {
   A(cClear) A(cClip) A(cText) A(cTextStroke) A(cMeasure) A(cSet) A(cDash) A(cGrad) A(cStop) A(cImage) A(cGet) A(cPut)
 #undef A
 }
-void canvasNew(int id, int w, int h) { Canvas *o = get(id); if (o) { if (open == o) canvasFlush(); app::useContext(0); drop(o->t); all.erase(id); } Canvas &c = all[id]; c.w = w; c.h = h; c.s.font.size = 10; }
+void canvasNew(int id, int w, int h) { Canvas *o = get(id); if (o) { if (drawingOn == o) canvasFlush(); app::useContext(0); drop(o->t); all.erase(id); } Canvas &c = all[id]; c.w = w; c.h = h; c.s.font.size = 10; }

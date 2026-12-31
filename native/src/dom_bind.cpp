@@ -47,22 +47,22 @@ FN(dCls) {  // 0 has, 1 add, 2 remove
   N0;
   int k = page::intern(a.str(2)), op = a.i(1);
   bool has = std::find(n->cls.begin(), n->cls.end(), k) != n->cls.end();
-  if (op == 0 || (op == 1) == has) return boolean(has);
+  if (op == 0 || (op == 1) == has) return truth(has);
   Str c;
   for (int q : n->cls) if (q != k) c += (c.empty() ? "" : " ") + page::name(q);
   if (op == 1) c += (c.empty() ? "" : " ") + page::name(k);
   page::setAttr(n, "class", c);
-  return boolean(has);
+  return truth(has);
 }
 FN(dStyle) { N0; if (a.count() < 3) return str(rt, page::getStyle(n, a.str(1))); page::setStyle(n, a.str(1), a.str(2)); return undef(); }
 FN(dCss) { N0; if (a.count() > 1) { page::setCssText(n, a.str(1)); return undef(); } Str s; for (auto &q : n->inl) s += page::name(q.first) + ": " + q.second + "; "; return str(rt, s); }
 FN(dFind) { N0; return ref(page::find(n, a.str(1), nullptr)); }
 FN(dAll) { N0; Vec<Node *> v; page::find(n, a.str(1), &v); std::string s; for (Node *c : v) { c->wrapped = true; s += std::to_string(c->id) + ","; } return str(rt, s); }
-FN(dIs) { N0; return boolean(page::matches(n, a.str(1))); }
+FN(dIs) { N0; return truth(page::matches(n, a.str(1))); }
 FN(dClosest) { N0; Str s = a.str(1); for (Node *p = n; p; p = p->parent) if (p->tag && page::matches(p, s)) return ref(p); return num(0); }
-FN(dHas) { N0; Node *c = page::node(a.i(1)); for (; c; c = c->parent) if (c == n) return boolean(true); return boolean(false); }
-FN(dIn) { N0; return boolean(page::attached(n)); }
-FN(dShown) { N0; page::flush(); return boolean(page::shown(n)); }
+FN(dHas) { N0; Node *c = page::node(a.i(1)); for (; c; c = c->parent) if (c == n) return truth(true); return truth(false); }
+FN(dIn) { N0; return truth(page::attached(n)); }
+FN(dShown) { N0; page::flush(); return truth(page::shown(n)); }
 FN(dBox) {  // one number of where it is: 0 x, 1 y, 2 w, 3 h (after a call with 9, which works it out)
   static float r[4];
   Args a(rt);
@@ -95,8 +95,8 @@ FN(dValue) {
   if (n->value.empty() && t && *t == "checkbox") return str(rt, "on");
   return str(rt, n->value);
 }
-FN(dCheck) { N0; if (a.count() > 1) { bool v = a.b(1); if (v != n->checked) { n->checked = v; page::dirtyStyle(n); } return undef(); } return boolean(n->checked); }
-FN(dOff) { N0; if (a.count() > 1) { bool v = a.b(1); if (v != n->disabled) { if (v) page::setAttr(n, "disabled", ""); else { n->disabled = false; page::delAttr(n, "disabled"); page::dirtyStyle(n); } } return undef(); } return boolean(n->disabled); }
+FN(dCheck) { N0; if (a.count() > 1) { bool v = a.b(1); if (v != n->checked) { n->checked = v; page::dirtyStyle(n); } return undef(); } return truth(n->checked); }
+FN(dOff) { N0; if (a.count() > 1) { bool v = a.b(1); if (v != n->disabled) { if (v) page::setAttr(n, "disabled", ""); else { n->disabled = false; page::delAttr(n, "disabled"); page::dirtyStyle(n); } } return undef(); } return truth(n->disabled); }
 FN(dFocus) { Args a(rt); Node *n = page::node(a.i(0)); if (a.count() > 0) { if (n != page::focus) page::setFocus(n); return undef(); } return ref(page::focus); }
 FN(dHit) { Args a(rt); return ref(page::hit(a.f(0), a.f(1))); }
 FN(dCanvas) { N0; n->canvas = a.i(1); return undef(); }
@@ -116,7 +116,7 @@ FN(imgLoad) {
   stbi_image_free(p);
   return str(rt, std::to_string(w) + " " + std::to_string(h));
 }
-FN(mediaOk_) { Args a(rt); return boolean(mediaOk(a.str(0))); }
+FN(mediaOk_) { Args a(rt); return truth(mediaOk(a.str(0))); }
 FN(rgb) { Args a(rt); Color c; if (!parseColor(a.str(0), c)) return nul(); return num(std::round(c.r * 255) * 65536 + std::round(c.g * 255) * 256 + std::round(c.b * 255)); }
 FN(cssProps) { (void)rt; Str s; for (int i = 0; i < 400; i++) { extern int propCount(); if (i >= propCount()) break; s += propName(i) + ","; } return str(rt, s); }
 void installDom(vm::Runtime &rt) {

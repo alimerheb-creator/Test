@@ -353,7 +353,7 @@ static void box(Node *n, float x, float y, float w, float h) {
     if (!q.inset) continue;
     float X = x + q.x + q.spread, Y = y + q.y + q.spread, W = w - 2 * q.spread, H = h - 2 * q.spread;
     path();
-    if (q.blur <= 0) { nvgRoundedRect(vg, X, Y, W, H, std::max(0.f, r[0] - q.spread)); nvgPathWinding(vg, NVG_HOLE); nvgFillColor(vg, col(q.c)); }
+    if (q.blur <= 0) { float X1 = std::min(x + w, X + W), Y1 = std::min(y + h, Y + H); X = std::max(x, X); Y = std::max(y, Y); nvgRoundedRect(vg, X, Y, std::max(0.f, X1 - X), std::max(0.f, Y1 - Y), std::max(0.f, r[0] - q.spread)); nvgPathWinding(vg, NVG_HOLE); nvgFillColor(vg, col(q.c)); }
     else { Color z = q.c; z.a = 0; nvgFillPaint(vg, nvgBoxGradient(vg, X, Y, W, H, std::max(r[0], q.blur * 0.5f), q.blur, col(z), col(q.c))); }
     nvgFill(vg);
   }
