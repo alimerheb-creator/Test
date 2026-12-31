@@ -1,15 +1,17 @@
 missing glColorMaski
 graphics: Apple Software Renderer, OpenGL ES 3.0 APPLE-21.1.1
-started in 4 ms
-started in 93 ms
-2026-12-31 19:59:28.413 SixthFront[15516:47641] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x10e81c800>.
-2026-12-31 19:59:28.414 SixthFront[15516:47641] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x10e81c800>.
-0 frames a second: game 1.7 ms, page 834.6 ms
+started in 15 ms
+started in 215 ms
+2026-12-31 20:47:54.197 SixthFront[17654:54327] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x11381ae00>.
+2026-12-31 20:47:54.197 SixthFront[17654:54327] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x11381ae00>.
+0 frames a second: game 5.1 ms, page 1113.6 ms
 warning THREE.WebGLRenderer: EXT_color_buffer_float extension not supported.
-0 frames a second: game 97768.9 ms, page 1170.9 ms
-TEST {"t":107,"state":"loading","quality":"auto","touch":true,"view":"874x402@3","pixels":"300x150","calls":1,"sound":"none"}
-0 frames a second: game 1985.7 ms, page 811.4 ms
-TEST {"t":110,"state":"loading","quality":"auto","touch":true,"view":"874x402@3","pixels":"300x150","calls":1,"sound":"none"}
-0 frames a second: game 63243.7 ms, page 903.5 ms
-TEST {"t":174,"state":"loading","quality":"auto","touch":true,"view":"874x402@3","pixels":"300x150","calls":1,"sound":"none"}
-com.sixthfront.nativegame: 15516
+0 frames a second: game 56597.9 ms, page 1043.4 ms
+TEST {"t":69,"state":"loading","quality":"auto","touch":true,"view":"874x402@3","pixels":"300x150","calls":1,"sound":"none"}
+0 frames a second: game 4374.6 ms, page 797.3 ms
+TEST {"t":74,"state":"loading","quality":"auto","touch":true,"view":"874x402@3","pixels":"300x150","calls":1,"sound":"none"}
+0 frames a second: game 43982.4 ms, page 686.5 ms
+TEST {"t":118,"state":"loading","quality":"auto","touch":true,"view":"874x402@3","pixels":"300x150","calls":1,"sound":"none"}
+0 frames a second: game 31858.6 ms, page 8254.1 ms
+TEST {"t":159,"state":"menu","quality":"auto","touch":true,"view":"874x402@3","pixels":"1311x603","calls":1,"sound":"none"}
+com.sixthfront.nativegame: 17654
