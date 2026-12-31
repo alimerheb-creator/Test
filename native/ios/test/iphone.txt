@@ -1,14 +1,15 @@
 missing glColorMaski
 graphics: Apple Software Renderer, OpenGL ES 3.0 APPLE-21.1.1
-started in 26 ms
-started in 310 ms
-2026-12-31 19:01:28.675 SixthFront[24093:70419] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x10c020800>.
-2026-12-31 19:01:28.675 SixthFront[24093:70419] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x10c020800>.
-TEST {"t":15,"state":"loading","quality":"auto","touch":true,"view":"874x402@3","pixels":"300x150","calls":0,"sound":"none"}
-0 frames a second: game 6.2 ms, page 469.3 ms
+started in 4 ms
+started in 93 ms
+2026-12-31 19:59:28.413 SixthFront[15516:47641] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x10e81c800>.
+2026-12-31 19:59:28.414 SixthFront[15516:47641] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x10e81c800>.
+0 frames a second: game 1.7 ms, page 834.6 ms
 warning THREE.WebGLRenderer: EXT_color_buffer_float extension not supported.
-0 frames a second: game 64546.1 ms, page 746.3 ms
-TEST {"t":81,"state":"loading","quality":"auto","touch":true,"view":"874x402@3","pixels":"300x150","calls":1,"sound":"none"}
-0 frames a second: game 3863.6 ms, page 678.5 ms
-TEST {"t":86,"state":"loading","quality":"auto","touch":true,"view":"874x402@3","pixels":"300x150","calls":1,"sound":"none"}
-com.sixthfront.nativegame: 24093
+0 frames a second: game 97768.9 ms, page 1170.9 ms
+TEST {"t":107,"state":"loading","quality":"auto","touch":true,"view":"874x402@3","pixels":"300x150","calls":1,"sound":"none"}
+0 frames a second: game 1985.7 ms, page 811.4 ms
+TEST {"t":110,"state":"loading","quality":"auto","touch":true,"view":"874x402@3","pixels":"300x150","calls":1,"sound":"none"}
+0 frames a second: game 63243.7 ms, page 903.5 ms
+TEST {"t":174,"state":"loading","quality":"auto","touch":true,"view":"874x402@3","pixels":"300x150","calls":1,"sound":"none"}
+com.sixthfront.nativegame: 15516
