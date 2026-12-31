@@ -156,19 +156,20 @@ branch**, pick this branch and the **/ (root)** folder, and save. The game then 
   carbine. Their magazines, bolts, slides, pumps and the M249's feed cover (hinged at the front, like the real one)
   move as you reload, and the armory's attachments fit them.
 - **Tanks**: drivable MBT with a stabilised turret, 120mm cannon, coaxial MG, third-person and gunner
-  zoom views. Tanks crush walls, trees and soldiers. Bots drive them too. Both sides' tanks are **real 3D models**:
-  Vanguard's the **M1 Abrams** (the hull, turret, gun and roof machine guns, its road wheels, idlers and sprockets,
-  and its tracks of 87 links a side) and Onyx's the **T-90** (a 3D-printing kit put back together: the turret with
-  its reactive armour blocks, the commander's cupola and its machine gun, the side skirts; the kit's running gear,
-  printed solid, rebuilt as spoked road wheels made from its own, idler, sprocket and 85 links a side), each in its
-  side's paint with mud low down. The running gear moves: the links run round the wheels as the tank drives, the
-  wheels, idlers and sprockets turn, each side by how far its track has rolled (in a turn the outer one further,
-  turning on the spot one forward and one back), for every tank you see close up, other players' too. The turret
-  and gun turn and elevate as you aim and the shell leaves the real muzzle. A destroyed Abrams becomes the model's
-  burnt-out wreck (turret knocked askew, a track thrown, wheels off); a destroyed T-90 burns black. Each comes in
-  three versions: the full model close up on Ultra (about 16,000 triangles for the Abrams, 25,100 for the T-90), a
-  lighter one close up on Low, Medium and High (about 8,600 and 13,700) and a simple one far away (about 2,300 and
-  3,300, its running gear still): past 60 m on Low, 85 m on Medium, 120 m on High and 200 m on Ultra (zoomed in
+  zoom views. Tanks crush walls, trees and soldiers. Bots drive them too. Both sides' tanks are the
+  game's own detailed models, made in code by `tools/tanks.mjs` from the real tanks' measurements: Vanguard's the
+  **M1A2 Abrams** (its angled cheek armour, gunner's sight and commander's viewer, both roof machine guns, the
+  bustle rack with its kit, armoured skirts, exhaust grilles, seven road wheels and 78 track links a side) and Onyx's
+  the **T-90A** (the wedge of reactive armour round the turret, Shtora's two red eyes, smoke launchers, the
+  commander's machine gun, fuel cells, fuel drums and log, six road wheels and 82 links a side), each in its side's
+  paint with mud low down and shade baked into every corner. The running gear moves: the links run round the wheels as
+  the tank drives, the wheels, idlers and sprockets turn, each side by how far its track has rolled (in a turn the
+  outer one further, turning on the spot one forward and one back), for every tank you see close up, other players'
+  too. The turret and gun turn and elevate as you aim and the shell leaves the real muzzle. A destroyed tank burns out
+  into its own wreck: the Abrams with its turret knocked askew, a track thrown and wheels off, the T-90 with its turret
+  blown off and lying across the back. Each comes in three versions: the full model close up on Ultra (about 29,000
+  triangles), a lighter one close up on Low, Medium and High (about 11,000 and 12,100) and a simple one far away (about
+  2,900, its running gear still): past 60 m on Low, 85 m on Medium, 120 m on High and 200 m on Ultra (zoomed in
   through a sight it counts as nearer).
 - **Soldiers**: modelled with shaped limbs and joints, a plate carrier with magazine pouches, radio and
   assault pack, a helmet with headset and NVG mount, camouflage on the uniform, and a carbine with optic, magazine
@@ -661,11 +662,11 @@ and it shows up on the deploy screen as HELI. Each has a chin gun that follows y
   leading-edge flaps, all-moving tailplanes and rudder each turn on their own hinge; the afterburner lights in its
   own nozzle; its landing gear comes down with G (GEAR on a phone); and its own AMRAAMs on the wingtips, Sidewinders
   and two pairs of Mavericks are each gone from the rail when fired.
-- **The Black Hawk is a real 3D model** ("UH-60 Blackhawk" from done3d.com): the cockpit with its glazing, seats and
-  controls, both cabin doors slid open on the fourteen troop seats inside, the gunners' windows, the engines,
-  wheels, tail and "UNITED STATES ARMY" lettering. Its main and tail rotors spin (blurring when fast), its pilots
-  sit in its seats, and the game's own door guns (with their gunners) sit in its gunners' windows; on a door gun
-  you look out from close behind it.
+- **The Black Hawk is the game's own detailed model**, made in code by `tools/blackhawk.mjs` from the real one's
+  measurements: the glazed cockpit with its panel, seats and pilots, both cabin doors slid open on the troop seats
+  inside, the gunners' windows, the engines with their intakes and exhaust suppressors, the rotor head, wheels, fin and
+  tailplane. Its main and tail rotors spin (blurring when fast), and the game's own door guns (with their gunners) sit in
+  its gunners' windows; on a door gun you look out from close behind it.
 - **The AH-64E Apache is a real 3D model** too, about 17,000 triangles on Ultra plus its rotors: the tandem cockpits with
   the gunner and pilot under the glass, the textured airframe painted olive drab, the stub wings, the main and tail
   rotors (spinning and blurring like the others), the M230 chain gun under the cockpits that turns and elevates to
@@ -680,8 +681,9 @@ and it shows up on the deploy screen as HELI. Each has a chin gun that follows y
   up on Low, Medium and High, and a simple one for far away (aircraft past 140 m on Low, 190 m on Medium, 260 m on
   High and 380 m on Ultra; a zoomed-in view counts as nearer). In triangles (full / lighter / far): F-16C 68,500 /
   25,200 / 5,800; F/A-18F 31,500 / 12,800 / 2,300; Su-35S 49,000 / 26,800 / 8,400; Su-27 49,900 / 27,600 / 8,300;
-  Mi-24V 33,600 / 20,100 / 2,900 and AH-64E 17,200 / 9,700 / 1,300 (their rotors on top); M1 Abrams 16,000 / 8,600 /
-  2,300; T-90 25,100 / 13,700 / 3,300 (with their moving wheels and track links).
+  Mi-24V 33,600 / 20,100 / 2,900 and AH-64E 17,200 / 9,700 / 1,300 (their rotors on top); UH-60M 10,800 /
+  5,900 / 1,800; M1A2 Abrams 28,600 / 11,000 / 2,900; T-90A 29,400 / 12,100 / 2,900 (with their moving wheels and track
+  links).
 - **Ground support missions.** Every so often your side's helicopters are called in: DESTROY ENEMY ARMOUR or CLEAR
   ENEMY INFANTRY at a flag (or, in an Aviation battle, knock out an installation). The mission, its progress and a
   countdown show at the top of the flight HUD with a marker over the area. Kills made from the air inside the area
@@ -1083,15 +1085,6 @@ The real 3D models, converted and slimmed for the game:
   (https://www.blendswap.com/blends/view/83502), under the Creative Commons Attribution 3.0 licence
   (https://creativecommons.org/licenses/by/3.0/). Changed for the game: converted, slimmed into three versions,
   repainted and split into its moving parts (rotors, gun turret).
-- **T-90**: "T-90 with moving turret and barrel" by kuyongcreates on Printables
-  (https://www.printables.com/model/1042956-t-90-with-moving-turret-and-barrel), itself a remix of "3D design t-90
-  sliced" on Tinkercad, under the Creative Commons Attribution-NonCommercial 4.0 licence
-  (https://creativecommons.org/licenses/by-nc/4.0/). Changed for the game: the 3D-printing kit's pieces put back
-  together, slimmed into three versions and painted.
-
-The T-90's licence allows no commercial use, so while it is in the game the game stays free: nothing sold, no ads,
-no paid items.
-- **UH-60M Black Hawk**: "UH-60 Blackhawk" from done3d.com.
 - **The modern soldier**: "A soldier mercenary with helmet and yellow visor" by ShaderMussolini on Sloyd
   (https://www.sloyd.ai/free-3d-models/model/a-soldier-mercenary-with-helmet-and-yellow-visor-bdzudph4),
   under the Creative Commons Attribution 4.0 licence (https://creativecommons.org/licenses/by/4.0/). Changed for
@@ -1103,13 +1096,19 @@ no paid items.
 - **AH-64E Apache**: "Apache AH-64D" by SalamSadeq, a free model on CGTrader (model #4268591), under CGTrader's
   Royalty Free License. Changed for the game: converted, slimmed into three versions, painted olive drab and split
   into its moving parts (rotors, chain gun, Hellfires).
-- **M1 Abrams** (and its burnt-out wreck): a free Blender model by Felipe, with its destroyed version. Changed for the
-  game: converted, slimmed into three versions and split into its moving parts (turret, gun, road wheels and track
-  links).
 - **The fire**: "Fire v001" by Achisan, a free model on CGTrader (model #2336673), under CGTrader's Royalty Free
   License. Changed for the game: simplified from about 62,000 triangles to 3,200, given a flame shader and sized by
   the damage.
 - **The explosion**: "Real-time Explosion" by HuyKhoi2407 (Huy Khoi), free on CGTrader (under its Royalty Free
   License) and on Superhive (formerly Blender Market): an explosion rendered in Blender in 120 frames. Changed for the
   game: cropped, and 43 of its frames packed into one sheet.
+
+The M1A2 Abrams, the T-90A and the UH-60M Black Hawk are the game's own, modelled in code (`tools/tanks.mjs`,
+`tools/t90.mjs`, `tools/blackhawk.mjs`). Up to version 1.79.0 they were other people's models, one of them (the T-90) for
+non-commercial use only; the Godot edition in `godot/` still has those three, so that edition must stay free:
+"T-90 with moving turret and barrel" by kuyongcreates on Printables
+(https://www.printables.com/model/1042956-t-90-with-moving-turret-and-barrel), itself a remix of "3D design t-90 sliced" on
+Tinkercad, under the Creative Commons Attribution-NonCommercial 4.0 licence
+(https://creativecommons.org/licenses/by-nc/4.0/), converted, put back together, slimmed and painted for the game;
+"UH-60 Blackhawk" from done3d.com; and an M1 Abrams by Felipe.
 

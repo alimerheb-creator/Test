@@ -26,10 +26,10 @@ function weather(geo, y0) {
   }
   return geo;
 }
-// Vanguard's tank is the M1 Abrams (abrams.js), Onyx's the T-90 (t90.js): real 3D models, each unpacked once, then
-// painted for its team (the body in the team's colour, the rest in its own: tracks, guns, lamps, stowage) and
-// weathered (mud low down). Each has a full close-up version (Ultra), a lighter one and a far one; the Abrams also its
-// burnt-out wreck (the T-90 just goes black)
+// Vanguard's tank is the M1A2 Abrams (abrams.js), Onyx's the T-90A (t90.js): the game's own models (tools/tanks.mjs),
+// each unpacked once, then painted for its team (the body in the team's colour, the rest in its own: tracks, guns, lamps,
+// stowage) and weathered (mud low down). Each has a full close-up version (Ultra), a lighter one, a far one and its
+// burnt-out wreck
 const PACKED = new Map();
 function packedParts(D) {
   if (PACKED.has(D)) return PACKED.get(D);
@@ -42,17 +42,19 @@ function packedParts(D) {
     const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
     for (let i = 0; i < n * 3; i++) { const j = i % 3; pos[i] = D.lo[j] + ((P[i] + 32767) / 65534) * (D.hi[j] - D.lo[j]); nor[i] = N[i] / 127; }
     ABR[h.n] = {
-      pos: new THREE.BufferAttribute(pos, 3), nor: new THREE.BufferAttribute(nor, 3), mats: new Uint8Array(buf, h.mo, n),
+      pos: new THREE.BufferAttribute(pos, 3), nor: new THREE.BufferAttribute(nor, 3), mats: new Uint8Array(buf, h.mo, n), ao: new Uint8Array(buf, h.ao, n),
       index: new THREE.BufferAttribute(h.i32 ? new Uint32Array(buf.slice(h.io, h.io + h.i * 4)) : new Uint16Array(buf.slice(h.io, h.io + h.i * 2)), 1),
     };
   }
   return ABR;
 }
+const shade = (col, i, ao) => { const a = 0.28 + (0.72 * ao) / 255; col[i * 3] *= a; col[i * 3 + 1] *= a; col[i * 3 + 2] *= a; };
 // (ultra: the full close-up model, else the lighter one; far off and the wreck the same for every quality)
 function realGeos(D, team, ultra) {
   const R = packedParts(D), base = new THREE.Color(TEAMS[team].tank);
-  const PAL = { body: base, detail: base.clone().multiplyScalar(0.8), steel: 0x5c5c58, track: 0x2a2927, lamp: 0x8a1a14, gun: 0x1d1d1c,
-    brass: 0x8a6a20, olive: 0x3a3a26, green: 0x34452a, black: 0x141414, scorch: 0x121110, rust: 0x5a3a1c };
+  const PAL = { body: base, detail: base.clone().multiplyScalar(0.8), steel: 0x55544f, track: 0x35332f, rubber: 0x1f1f1e, lamp: 0x8a1a14, gun: 0x1d1d1c,
+    glass: 0x0d1a22, canvas: 0x6f6449, olive: 0x3a3a26, wood: 0x6a4a2a, eye: 0x9a2008, white: 0xc8c6bc, brass: 0x8a6a20, black: 0x0c0c0c,
+    scorch: 0x2c2a27, rust: 0x59402c };
   const cols = D.mats.map((m) => new THREE.Color(PAL[m] ?? 0x5c5c58));
   const make = (name, y0) => {
     const r = R[name], g = new THREE.BufferGeometry(), n = r.mats.length, col = new Float32Array(n * 3);
@@ -60,7 +62,10 @@ function realGeos(D, team, ultra) {
     g.setAttribute('position', r.pos); g.setAttribute('normal', r.nor); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(r.index);
     g.computeBoundingSphere();
     g.userData.real = true;
-    return weather(g, y0);
+    weather(g, y0);
+    // the shade baked into the model: corners and undersides that see little sky are darker
+    for (let i = 0; i < n; i++) shade(col, i, r.ao[i]);
+    return g;
   };
   const ty = D.turret[1], by = ty + D.trunnion[1], s = ultra ? '' : '@1';
   const G = {
@@ -70,25 +75,41 @@ function realGeos(D, team, ultra) {
   };
   // close up the running gear moves: the wheels (each vertex knowing its wheel's axle) and one track link to run
   // round each track (far off they're part of the hull)
-  if (D.gear && R['gear' + s] && R['link' + s]) {
-    G.gear = axles(make('gear' + s, 0), D.gear.wheels);
+  if (D.gear && R['wheel' + s] && R['link' + s]) {
+    G.gear = wheels(D.gear.wheels, ['idler', 'wheel', 'sprocket'].map((n) => R[n + s]), cols);
     G.link = make('link' + s, 0.2);
     G.track = trackPath(D.gear.track);
   }
   return G;
 }
-// Each vertex of the wheels: its wheel's axle (y, z) and one over its radius, to turn it by in the vertex shader (the
-// nearest wheel's: they don't touch)
-function axles(geo, W) {
-  const p = geo.attributes.position, n = p.count, a = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    let w = W[0], bd = Infinity;
-    for (const c of W) { const d = (x - c[0]) ** 2 + (y - c[1]) ** 2 + (z - c[2]) ** 2; if (d < bd) { bd = d; w = c; } }
-    a[i * 3] = w[1]; a[i * 3 + 1] = w[2]; a[i * 3 + 2] = 1 / w[3];
+// All the wheels in one mesh, set out from one of each kind (each side's first is the idler, its last the sprocket; the
+// left side's mirrored). Each vertex carries its wheel's axle (y, z) and one over its radius, to turn it by in the shader
+function wheels(W, kinds, cols) {
+  const half = W.length / 2, of = (i) => kinds[i % half === 0 ? 0 : i % half === half - 1 ? 2 : 1];
+  let nv = 0, ni = 0;
+  for (let i = 0; i < W.length; i++) { const k = of(i); nv += k.mats.length; ni += k.index.count; }
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3), axle = new Float32Array(nv * 3), idx = new Uint16Array(ni);
+  let v = 0, t = 0;
+  for (let i = 0; i < W.length; i++) {
+    const k = of(i), [x, y, z, r] = W[i], m = x < 0 ? -1 : 1, P = k.pos.array, N = k.nor.array, I = k.index.array, n = k.mats.length;
+    for (let j = 0; j < n; j++) {
+      const o = (v + j) * 3, q = j * 3, c = cols[k.mats[j]];
+      pos[o] = x + P[q] * m; pos[o + 1] = y + P[q + 1]; pos[o + 2] = z + P[q + 2];
+      nor[o] = N[q] * m; nor[o + 1] = N[q + 1]; nor[o + 2] = N[q + 2];
+      col[o] = c.r; col[o + 1] = c.g; col[o + 2] = c.b;
+      axle[o] = y; axle[o + 1] = z; axle[o + 2] = 1 / r;
+    }
+    for (let j = 0; j < I.length; j += 3) { idx[t + j] = v + I[j]; idx[t + j + 1] = v + I[j + (m < 0 ? 2 : 1)]; idx[t + j + 2] = v + I[j + (m < 0 ? 1 : 2)]; }
+    v += n; t += I.length;
   }
-  geo.setAttribute('axle', new THREE.BufferAttribute(a, 3));
-  return geo;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('axle', new THREE.BufferAttribute(axle, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.computeBoundingSphere(); g.userData.real = true;
+  weather(g, 0);
+  v = 0;
+  for (let i = 0; i < W.length; i++) { const A = of(i).ao; for (let j = 0; j < A.length; j++, v++) shade(col, v, A[j]); }
+  return g;
 }
 // A track's path ready for running links round it: its points (closed: the last again at the end), how far round each
 // is, and the way it runs there (the average of the segments either side, so links turn smoothly round the wheels)
@@ -244,10 +265,11 @@ export class Tank {
   _setWreck(w) {
     for (const m of [this.hullMesh, this.turretMesh, this.barrelMesh]) m.material = w ? WRECK : MAT;
     if (this.gearMesh) { this.gearMesh.material = w ? WRECK : this.gearMat; this.linkMesh.material = w ? WRECK : MAT; }
-    // the Abrams burns out into its wreck: the turret knocked askew, a track thrown, wheels off (unless a mission has
-    // dressed the tank as another one; the T-90 has no wreck model and just goes black)
+    // it burns out into its wreck: the Abrams' turret knocked askew and a track thrown, the T-90's turret blown off and
+    // lying across the back (unless a mission has dressed the tank as another one: that just goes black)
     const G = this._geos;
     if (G && G.wreck && this.hullMesh.geometry.userData.real) {
+      this.hullMesh.material = MAT;
       this.hullMesh.geometry = w ? G.wreck : G.hull; this.turretMesh.geometry = G.turret; this.barrelMesh.geometry = G.barrel;
       this.turretMesh.visible = this.barrelMesh.visible = !w;
       this._far = false;
@@ -535,7 +557,7 @@ export class Tank {
 
   // The running gear: how far each track has rolled since last time (the hull's way along its length, the outer track
   // further in a turn), the wheels turned and the links moved round that much. Only close up on the real model (far
-  // off, as the Abrams' wreck, or dressed by a mission as another tank, the hull has its own)
+  // off, as the tanks' wrecks, or dressed by a mission as another tank, the hull has its own)
   _runGear() {
     const G = this._geos, T = G.track, r = this._roll;
     const on = this.hull.visible && this.hullMesh.geometry === G.hull;

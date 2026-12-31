@@ -266,7 +266,7 @@ Points for `kill`, `headshot`, `assist`, `capture`, `neutralize`, `revive`, `res
 
 A list of up to two teams: first yours, then the enemy. Fields: `name` (16 chars) and uniform colours
 `helmet`, `top`, `pants`, `vest`, `tank`. The HUD always shows friendlies in blue and enemies in red.
-The first team's tank is the M1 Abrams model (`js/abrams.js`), the second's the T-90 (`js/t90.js`): `tank` paints its
+The first team's tank is the M1A2 Abrams model (`js/abrams.js`), the second's the T-90A (`js/t90.js`), both made by `tools/tanks.mjs`: `tank` paints its
 body (the tracks, guns, lamps and stowage keep their own colours), and changing it rebuilds the model once for every
 tank of that team.
 
