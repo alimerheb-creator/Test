@@ -1,0 +1,2 @@
+30 add-on scripts in the program
+ninja: Entering directory `/Users/runner/work/Test/Test/native/build/sim'
