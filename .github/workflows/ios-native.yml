@@ -1,6 +1,7 @@
 # Builds the C++ version of the iPhone/iPad app on a Mac and commits it to ipa/SixthFrontNative.ipa. The .ipa is
-# unsigned, like the other one (see ios.yml). Hermes and SDL are kept between runs; the game itself is converted
-# and compiled afresh. Then it runs on the simulator, and what it reported goes to native/ios/test/.
+# unsigned, like the other one (see ios.yml). Hermes and SDL are kept between runs, and so are the compiled pieces
+# that didn't change (ccache). A second Mac runs it on the simulators at the same time, and what it reported goes to
+# native/ios/test/.
 name: iOS app (C++)
 
 on:
@@ -20,11 +21,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ipa:
+  app:
+    name: ${{ matrix.kind }}
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [ios, ios-sim]
     runs-on: macos-15-intel
     timeout-minutes: 170
     env:
       LIBS: ${{ github.workspace }}/native/build/libs
+      CCACHE: ccache
+      CCACHE_DIR: ${{ github.workspace }}/native/build/ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 1G
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,7 +43,7 @@ jobs:
       - name: Tools
         run: |
           npm install --no-audit --no-fund
-          for t in ninja cmake; do command -v $t || brew install $t; done
+          for t in ninja cmake ccache; do command -v $t || brew install $t; done
           python3 -m pip install --break-system-packages pillow
           xcodebuild -version
       - uses: actions/cache/restore@v4
@@ -54,14 +64,28 @@ jobs:
         with:
           path: native/build/libs
           key: ios-native-libs-${{ hashFiles('native/libs.sh') }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: native/build/ccache
+          key: ios-native-ccache-${{ matrix.kind }}-${{ github.run_id }}
+          restore-keys: ios-native-ccache-${{ matrix.kind }}-
       - name: Build the app
+        env:
+          KIND: ${{ matrix.kind }}
         run: |
           set -o pipefail
           mkdir -p native/ios/test
           . native/build/libs/env.sh
-          { node native/build.mjs ios && bash native/ios/build-ipa.sh ios; } 2>&1 | tee native/ios/test/build-ios.txt | grep -v '^\['
-          rm native/ios/test/build-ios.txt
+          { node native/build.mjs $KIND $([ $KIND = ios ] || echo --quick) && bash native/ios/build-ipa.sh $KIND; } 2>&1 | tee native/ios/test/build-$KIND.txt | grep -v '^\['
+          rm native/ios/test/build-$KIND.txt
+          ccache -s | head -8
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: native/build/ccache
+          key: ios-native-ccache-${{ matrix.kind }}-${{ github.run_id }}
       - name: Commit it to ipa/SixthFrontNative.ipa
+        if: matrix.kind == 'ios'
         run: |
           cp native/build/SixthFrontNative.ipa ipa/SixthFrontNative.ipa
           git config user.name "github-actions[bot]"
@@ -74,11 +98,8 @@ jobs:
           done
           exit 1
       - name: Run it on an iPhone and an iPad simulator
+        if: matrix.kind == 'ios-sim'
         run: |
-          set -o pipefail
-          . native/build/libs/env.sh
-          { node native/build.mjs ios-sim --quick && bash native/ios/build-ipa.sh ios-sim; } 2>&1 | tee native/ios/test/build-sim.txt | grep -v '^\['
-          rm native/ios/test/build-sim.txt
           pick() { xcrun simctl list devices available -j | node -e 'const re=new RegExp(process.argv[1]);const d=JSON.parse(require("fs").readFileSync(0,"utf8")).devices;const all=Object.entries(d).filter(([k])=>k.includes("iOS")).flatMap(([,v])=>v);const p=all.find((x)=>re.test(x.name));console.log(p?p.udid:"")' "$1"; }
           for kind in iphone ipad; do
             if [ "$kind" = iphone ]; then DEV=$(pick '^iPhone \d+( Pro)?$'); else DEV=$(pick '^iPad (Pro|Air)'); fi

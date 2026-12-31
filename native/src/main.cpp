@@ -504,7 +504,13 @@ void away(bool gone) {
   if (gone) { call("__win", {"pagehide"}); flushSaves(); }
 }
 int SDLCALL watch(void *, SDL_Event *e) {
+#ifdef SF_IOS
+  // (an iPad's window can lose the focus and still be in sight: only save then, and stop when it's really gone)
+  if (e->type == SDL_APP_WILLENTERBACKGROUND && rtp) flushSaves();
+  if (e->type == SDL_APP_DIDENTERBACKGROUND && rtp) away(true);
+#else
   if (e->type == SDL_APP_WILLENTERBACKGROUND && rtp) away(true);
+#endif
   if (e->type == SDL_APP_TERMINATING) app::quitting = true;
   return 1;
 }
@@ -711,6 +717,7 @@ int main(int, char **) {
   bool stats = SDL_getenv("SF_STATS") != nullptr;
   // the loading screen, before the game's long first steps
   drawPage(app::now());
+  phone::present();
   SDL_GL_SwapWindow(app::window);
   int shown = 0;
   while (!app::quitting) {
@@ -727,6 +734,7 @@ int main(int, char **) {
     if (!testShot.empty()) { shoot(testShot); testShot.clear(); }
     if (!locked && !phone::on) hover();
     double c = app::now();
+    phone::present();
     SDL_GL_SwapWindow(app::window);
     // (Android drops the first pictures while it is still sizing the screen: its title stays up until the second)
     if (shown < 2 && ++shown == 2) phone::ready();

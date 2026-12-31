@@ -15,6 +15,7 @@ void ready() {}
 #endif
 #ifndef SF_IOS
 unsigned screen() { return 0; }
+void present() {}
 int newContext() { return -1; }
 void useContext(int) {}
 void dropContexts() {}

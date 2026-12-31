@@ -38,7 +38,8 @@ const base = `-fno-strict-aliasing -fno-strict-overflow -ffunction-sections -fda
 const ndk = droid ? `${NDK}/toolchains/llvm/prebuilt/${process.platform === 'darwin' ? 'darwin' : 'linux'}-x86_64/bin/clang` : '', to = droid ? ` --target=${{ 'arm64-v8a': 'aarch64', x86_64: 'x86_64' }[ABI]}-linux-android24 -fPIC` : '';
 const sdk = ios ? execFileSync('xcrun', ['--sdk', sim ? 'iphonesimulator' : 'iphoneos', '--show-sdk-path'], { encoding: 'utf8' }).trim() : '';
 const apple = ios ? ` -isysroot ${sdk} -target ${sim ? `${process.arch === 'arm64' ? 'arm64' : 'x86_64'}-apple-ios15.0-simulator` : 'arm64-apple-ios15.0'} -fobjc-arc -DSF_IOS -DGLES_SILENCE_DEPRECATION` : '';
-const cc = win ? 'x86_64-w64-mingw32-gcc-posix' : droid ? ndk + to : `clang${apple}`, ucc = win ? 'clang --target=x86_64-w64-mingw32' : cc, cxx = win ? 'x86_64-w64-mingw32-g++-posix' : droid ? ndk + '++' + to : `clang++${apple}`;
+const keep = ios && process.env.CCACHE ? `${process.env.CCACHE} ` : '';
+const cc = win ? 'x86_64-w64-mingw32-gcc-posix' : droid ? ndk + to : `${keep}clang${apple}`, ucc = win ? 'clang --target=x86_64-w64-mingw32' : cc, cxx = win ? 'x86_64-w64-mingw32-g++-posix' : droid ? ndk + '++' + to : `${keep}clang++${apple}`;
 const boost = `${HT}/external/boost/boost_1_86_0/libs/context/libboost_context.a`, jsi = `${HT}/jsi/libjsi.a`;
 const libs = win
   ? `-static -mwindows -Wl,--stack,33554432 -Wl,--gc-sections -s ${join(gen, 'windows/res.o')} ${HT}/lib/libhermesvm_a.a ${boost} ${jsi} ${SDL}/lib/libSDL2.a -lopengl32 -lwinhttp -lcomdlg32 -lgdi32 -limm32 -lole32 -loleaut32 -lsetupapi -lversion -lwinmm -luuid -lcfgmgr32 -lhid -ldbghelp -lpsapi -lbcrypt`
@@ -74,7 +75,7 @@ rule unit
   depfile = $out.d
   description = $in
 rule link
-  command = ${cxx} @$out.rsp -o $out
+  command = ${cxx.replace(keep, '')} @$out.rsp -o $out
   rspfile = $out.rsp
   rspfile_content = $in ${libs}
   description = $out

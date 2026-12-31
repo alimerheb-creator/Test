@@ -5,6 +5,7 @@
 #include <SDL_syswm.h>
 #import <AVFoundation/AVFoundation.h>
 #import <OpenGLES/EAGL.h>
+#import <OpenGLES/ES3/gl.h>
 #import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <map>
@@ -28,13 +29,13 @@
 namespace phone {
 bool on = true;
 static UIWindow *win = nil;
-static GLuint fbo = 0;
+static GLuint fbo = 0, color = 0;
 static NSMutableArray<EAGLContext *> *ctxs = nil;
 static SFPicker *picker = nil;
 void start() {
   SDL_SysWMinfo i;
   SDL_VERSION(&i.version);
-  if (SDL_GetWindowWMInfo(app::window, &i)) { win = i.info.uikit.window; fbo = i.info.uikit.framebuffer; }
+  if (SDL_GetWindowWMInfo(app::window, &i)) { win = i.info.uikit.window; fbo = i.info.uikit.framebuffer; color = i.info.uikit.colorbuffer; }
   ctxs = [NSMutableArray arrayWithObject:[EAGLContext currentContext]];
   // the sound starts again after a call or another app had the speaker
   [[NSNotificationCenter defaultCenter] addObserverForName:AVAudioSessionInterruptionNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
@@ -69,13 +70,15 @@ bool pick() {
 }
 void ready() { measure(); }
 unsigned screen() { return fbo; }
+// (iOS shows the renderbuffer that is bound, and the canvases bind their own: without this the first picture stays)
+void present() { glBindRenderbuffer(GL_RENDERBUFFER, color); }
 int newContext() {
   EAGLContext *c = [[EAGLContext alloc] initWithAPI:kEAGLRenderingAPIOpenGLES3 sharegroup:ctxs[0].sharegroup];
   if (!c) { app::log("no second graphics context"); return 0; }
   [ctxs addObject:c];
   return (int)ctxs.count - 1;
 }
-void useContext(int c) { if (ctxs && c < (int)ctxs.count) [EAGLContext setCurrentContext:ctxs[c]]; }
+void useContext(int c) { if (ctxs && c < (int)ctxs.count) { glFlush(); [EAGLContext setCurrentContext:ctxs[c]]; } }  // (what one drew, the other sees after a flush)
 void dropContexts() { while (ctxs.count > 1) [ctxs removeLastObject]; }
 }  // namespace phone
 
