@@ -2,7 +2,7 @@
   "format": "sixthfront-mod",
   "id": "aviation",
   "name": "Aviation",
-  "version": "1.17",
+  "version": "1.18",
   "author": "Sixth Front",
   "description": "A battle type: pick AVIATION on the main menu, then a map (Highlands, Dune Sea, Fjordland, Sea Canyons, where a low afternoon sun lays a glittering path down the channels, Pine Gorge, a river canyon with waterfalls and stone bridges to fly under, and Alps, forested valleys under snowy peaks with cloud on the slopes: each about 3 km across, with pine forests, crags on the cliffs, waterfalls and mist) and a mode (Conquest with sky zones, Air Superiority, Ground Strike). Everyone flies: the Jets and Bombers mods (switched on for you) with up to 10 aircraft a side. Every airbase is guarded by C-RAM guns that shoot down bombs, rockets and missiles and hose down low-flying aircraft (you hear the alarm and the beeps when one tracks you). In Ground Strike, bomb the enemy base: radar, fuel depot, hangars, command bunker and the C-RAM sites. Your own aircraft come back about 6 seconds after you lose them: with 1 aircraft in your crew you get 3 spawns in it, with 2 the first gets 2 spawns and the second 1, with 3 or 4 each gets 1. Matchmaking: the bots on both sides fly only the aircraft within one rank of your best one, so a beginner's F-16 meets MiG-29s and Su-27s, not Su-57s. The C-RAM guns fire a visible stream of glowing tracers.",
   "battle": {
@@ -86,7 +86,7 @@
       "perTeam": 0
     }
   },
-  "atmosphere": {"preset": "dusk", "skyTop": "#3568b0", "horizon": "#e3bd94", "ground": "#7d6a55", "sunColor": "#ffc070", "sunLight": "#ffc98a", "sunIntensity": 4.2, "hemiSky": "#86b0ee", "hemiGround": "#5f5344", "hemiIntensity": 1.5, "cloudColor": "#b9aebb", "cloudLit": "#ffdcae", "sunElevation": 15, "exposure": 1.0, "envIntensity": 0.6, "fogNear": 500, "fogFar": 3300, "clouds": 0.42, "sunAzimuth": 128},
+  "atmosphere": {"preset": "dusk", "skyTop": "#3568b0", "horizon": "#e3bd94", "ground": "#7d6a55", "sunColor": "#ffc070", "sunLight": "#ffc98a", "sunIntensity": 4.2, "hemiSky": "#94b4e4", "hemiGround": "#5f5344", "hemiIntensity": 1.3, "cloudColor": "#b9aebb", "cloudLit": "#ffdcae", "sunElevation": 15, "exposure": 1.0, "envIntensity": 0.6, "fogNear": 500, "fogFar": 3300, "clouds": 0.42, "sunAzimuth": 128},
   "map": {
     "name": "HIGHLANDS",
     "size": {
@@ -303,7 +303,7 @@
         "road": "#8d7a62",
         "sand": "#d7c194"
       },
-      "atmosphere": {"preset": "dusk", "skyTop": "#4a7db8", "horizon": "#efcb96", "ground": "#a98a62", "sunColor": "#ffc070", "sunLight": "#ffc98a", "sunIntensity": 4.0, "hemiSky": "#86b0ee", "hemiGround": "#86684a", "hemiIntensity": 1.5, "cloudColor": "#b9aebb", "cloudLit": "#ffdcae", "sunElevation": 13, "exposure": 1.0, "envIntensity": 0.6, "fogNear": 700, "fogFar": 3800, "clouds": 0.15, "sunAzimuth": 122},
+      "atmosphere": {"preset": "dusk", "skyTop": "#4a7db8", "horizon": "#efcb96", "ground": "#a98a62", "sunColor": "#ffc070", "sunLight": "#ffc98a", "sunIntensity": 4.0, "hemiSky": "#94b4e4", "hemiGround": "#86684a", "hemiIntensity": 1.3, "cloudColor": "#b9aebb", "cloudLit": "#ffdcae", "sunElevation": 13, "exposure": 1.0, "envIntensity": 0.6, "fogNear": 700, "fogFar": 3800, "clouds": 0.15, "sunAzimuth": 122},
       "hq": [
         {
           "x": 0,
@@ -768,7 +768,7 @@
         "sea": "#1f5a52",
         "shallows": "#4f9a86"
       },
-      "atmosphere": {"preset": "dusk", "skyTop": "#3568b0", "horizon": "#e6cda8", "ground": "#65604a", "sunColor": "#ffc070", "sunLight": "#ffc98a", "sunIntensity": 4.2, "hemiSky": "#86b0ee", "hemiGround": "#504a38", "hemiIntensity": 1.5, "cloudColor": "#b9aebb", "cloudLit": "#ffdcae", "sunElevation": 20, "exposure": 1.0, "envIntensity": 0.6, "fogNear": 700, "fogFar": 4300, "clouds": 0.38, "sunAzimuth": 140},
+      "atmosphere": {"preset": "dusk", "skyTop": "#3568b0", "horizon": "#e6cda8", "ground": "#65604a", "sunColor": "#ffc070", "sunLight": "#ffc98a", "sunIntensity": 4.2, "hemiSky": "#94b4e4", "hemiGround": "#504a38", "hemiIntensity": 1.6, "cloudColor": "#b9aebb", "cloudLit": "#ffdcae", "sunElevation": 27, "exposure": 1.0, "envIntensity": 0.6, "fogNear": 700, "fogFar": 4300, "clouds": 0.38, "sunAzimuth": 140},
       "hq": [
         {
           "x": 0,
@@ -1221,7 +1221,7 @@
         "sea": "#28474d",
         "shallows": "#3f726f"
       },
-      "atmosphere": {"preset": "dusk", "skyTop": "#3568b0", "horizon": "#e2cfb8", "ground": "#5d6650", "sunColor": "#ffc070", "sunLight": "#ffd4a0", "sunIntensity": 4.2, "hemiSky": "#86b0ee", "hemiGround": "#4b5040", "hemiIntensity": 1.5, "cloudColor": "#b9aebb", "cloudLit": "#ffdcae", "sunElevation": 19, "exposure": 1.0, "envIntensity": 0.6, "fogNear": 650, "fogFar": 4000, "clouds": 0.45, "sunAzimuth": 128},
+      "atmosphere": {"preset": "dusk", "skyTop": "#3568b0", "horizon": "#e2cfb8", "ground": "#5d6650", "sunColor": "#ffc070", "sunLight": "#ffd4a0", "sunIntensity": 4.4, "hemiSky": "#94b4e4", "hemiGround": "#4b5040", "hemiIntensity": 1.9, "cloudColor": "#b9aebb", "cloudLit": "#ffdcae", "sunElevation": 33, "exposure": 1.0, "envIntensity": 0.6, "fogNear": 650, "fogFar": 4000, "clouds": 0.45, "sunAzimuth": 128},
       "hq": [
         {
           "x": 0,
@@ -3212,7 +3212,7 @@
     "    for (const m of mats) { if (m.map) m.map.dispose(); m.dispose(); }",
     "    own.length = 0; mats.length = 0;",
     "  });",
-    "  const mat = (m) => { mats.push(m); return m; };",
+    "  const mat = (m) => { mats.push(m); if (m.isMeshStandardMaterial && world.landLit) m.onBeforeCompile = world.landLit; return m; };",
     "  let seed = 90127 + MAPID.length * 7919;",
     "  const rnd = () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };",
     "  const rr = (a, b) => a + rnd() * (b - a);",

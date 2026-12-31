@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { PLAY_HALF, WORLD_HALF, GRID, FLAGS, HQS, BUILDINGS, ROADS, MAP, TERRAIN, VEGETATION, MAP_PROPS } from './config.js';
 import { fbm2, noise2, smoothstep, lerp, clamp, mulberry32, segDist2, rayAABB } from './util.js';
 import { makeTextures, worldUVMaterial } from './textures.js';
+import { AIR, AIR_GLSL, LAND, landLit, linearFog } from './air.js';
 
 // ---------------------------------------------------------------- vegetation shapes
 // Small, smooth-shaded shapes with vertex colours for self-shadowing (darker underneath and inside), drawn
@@ -636,6 +637,9 @@ export class World {
     const rock = new THREE.Color(P.rock || 0x77706a), rockHi = new THREE.Color(P.peak || 0x9a948c), town = new THREE.Color(P.town || 0x9b8b70);
     const road = new THREE.Color(P.road || 0x5f574d), sand = new THREE.Color(P.sand || 0xc2b087), seabed = new THREE.Color(P.seabed || 0x3f4a3f);
     const AL = TERRAIN.alps, alp = AL ? new Float32Array(count * 2) : null;
+    // the huge maps you fly over: scrub and small trees on the open ground, painted on (from the air they stand out
+    // like real ones, and cost next to nothing); where there are no trees, as in a desert, there's none
+    const SCRUB = !AL && PLAY_HALF >= 1000 && VEGETATION.trees > 0, scrub = SCRUB ? new Uint8Array(count) : null;
     const forestC = new THREE.Color(P.forest || 0x1f2c1d), snowC = new THREE.Color(P.snow || 0xeef2f6);
     // (the lowest graphics setting skips drawing the single crowns of the forest)
     const LOWQ = (this.game.qualityName ? this.game.qualityName() : this.game.settings.quality) === 'low';
@@ -679,6 +683,12 @@ export class World {
         c.lerp(seabed, smoothstep(0, 6, this.water - y));
       }
       col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
+      if (scrub) {
+        let f = (1 - smoothstep(0.1, 0.26, slope)) * (1 - onRoad);
+        if (this.water !== null) f *= smoothstep(2, 5, y - this.water);
+        for (const z0 of this.flatZones) f *= smoothstep(z0.r0 * 0.9, z0.r1, zoneDist(z0, x, z));
+        scrub[k] = f * 255;
+      }
       if (farm) {
         let f = smoothstep(0.035, 0.012, slope) * smoothstep(80, 60, y);
         if (this.water !== null) f *= smoothstep(1.5, 4, y - this.water);
@@ -692,6 +702,7 @@ export class World {
       }
     }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    if (scrub) geo.setAttribute('scrub', new THREE.BufferAttribute(scrub, 1, true));
     if (farm) geo.setAttribute('farm', new THREE.BufferAttribute(farm, 1));
     if (alp) geo.setAttribute('alp', new THREE.BufferAttribute(alp, 2));
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: this.tex.ground, normalMap: this.tex.groundN, roughness: 0.96, metalness: 0 });
@@ -699,12 +710,13 @@ export class World {
     // cliffs: steep ground takes its texture from the side instead of smearing it down the face, and shows
     // layers of rock, wavering and broken by cracks
     mat.onBeforeCompile = (sh) => {
+      landLit(sh, true);
       const L = this.lightU();
       sh.uniforms.uCloudT = L.cloudT; sh.uniforms.uCloudAmt = L.cloudAmt; sh.uniforms.uWet = L.wet;
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vTWorld; varying vec3 vTNrm;' + (FIELDS ? '\nattribute float farm; varying float vFarm;' : '') + (AL ? '\nattribute vec2 alp; varying vec2 vAlp;' : ''))
-        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vTNrm = normal;' + (FIELDS ? ' vFarm = farm;' : '') + (AL ? ' vAlp = alp;' : ''));
-      if (AL) sh.uniforms.uSunDir = L.sunDir;
+        .replace('#include <common>', '#include <common>\nvarying vec3 vTWorld; varying vec3 vTNrm;' + (FIELDS ? '\nattribute float farm; varying float vFarm;' : '') + (AL ? '\nattribute vec2 alp; varying vec2 vAlp;' : '') + (SCRUB ? '\nattribute float scrub; varying float vScrub;' : ''))
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vTNrm = normal;' + (FIELDS ? ' vFarm = farm;' : '') + (AL ? ' vAlp = alp;' : '') + (SCRUB ? ' vScrub = scrub;' : ''));
+      if (AL || SCRUB) sh.uniforms.uSunDir = L.sunDir;
       if (FIELDS) {
         const cols = FIELDS.colors.map((c) => new THREE.Color(c));
         while (cols.length < 8) cols.push(cols[cols.length % FIELDS.colors.length].clone());
@@ -719,6 +731,7 @@ export class World {
         .replace('#include <common>', `#include <common>
           varying vec3 vTWorld; varying vec3 vTNrm; uniform float uCloudT; uniform float uCloudAmt; uniform float uWet;
           ${FIELDS ? '#define T_FIELDS\n varying float vFarm; uniform vec3 uField[8]; uniform float uFieldN; uniform vec4 uFieldRot; uniform float uFieldSize; uniform vec3 uHedge;' : ''}
+          ${SCRUB ? '#define T_SCRUB\n varying float vScrub; uniform vec3 uSunDir;' : ''}
           ${AL ? '#define T_ALPS\n varying vec2 vAlp; uniform vec3 uSunDir;' + (LOWQ ? '' : '\n#define T_CANOPY') : ''}
           float tHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           float tNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -749,6 +762,37 @@ export class World {
           float dry = smoothstep(0.35, 0.8, tNoise(vTWorld.xz * 0.0105 + 41.0));
           diffuseColor.rgb *= mix(vec3(0.84, 0.88, 0.86), vec3(1.1, 1.07, 0.98), mac);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 1.0, 0.78), dry * 0.35 * (1.0 - steep));
+          #ifdef T_SCRUB
+          vec3 tTo = vTWorld - cameraPosition; float tFar = length(tTo);
+          float sc = vScrub * smoothstep(110.0, 280.0, tFar) * smoothstep(0.03, 0.14, -tTo.y / tFar);
+          if (sc > 0.01) {
+            // one to a square: a round crown standing on the ground, found by where the line of sight passes it, lit
+            // by the sun on its own side, and its shadow lying away from the sun. Two squares are looked at, this
+            // one and the one toward you (a crown hides the ground behind it). Far off, where they're smaller than
+            // a pixel, their average
+            const float W = 12.0;
+            vec3 v = tTo / tFar, sunN = normalize(uSunDir);
+            float pix = (fwidth(vTWorld.x) + fwidth(vTWorld.z)) / W;
+            float den = smoothstep(0.4, 0.68, tNoise(vTWorld.xz * 0.0075 + 9.0)) * 0.85 + 0.07;
+            vec3 g0 = diffuseColor.rgb, gc = g0;
+            for (int i = 0; i < 2; i++) {
+              vec2 at = vTWorld.xz - normalize(v.xz + 1e-4) * (i == 0 ? 0.0 : W * 0.62), qi = floor(at / W);
+              float hA = tHash(qi), hB = tHash(qi + 31.7);
+              if (hA > den) continue;
+              float R = 1.5 + 1.7 * hB;
+              vec3 w = vec3((qi + 0.36 + 0.28 * vec2(fract(hB * 17.0), fract(hA * 53.0))) * W, 0.0).xzy - vec3(vTWorld.x, 0.0, vTWorld.z);
+              float al = clamp(dot(-w.xz, -normalize(sunN.xz + 1e-4)), 0.0, R * 2.6);
+              gc *= 1.0 - 0.5 * (1.0 - smoothstep(R * 0.6, R, length(-w.xz + normalize(sunN.xz + 1e-4) * al)));
+              w.y = R * 0.9;
+              vec3 c = w - v * dot(w, v);
+              float dd = length(c) / R;
+              vec3 n = normalize(-c / R - v * sqrt(max(1.0 - dd * dd, 0.0)));
+              vec3 leaf = mix(vec3(0.105, 0.17, 0.05), vec3(0.25, 0.27, 0.075), fract(hA * 91.0)) * (0.6 + 2.1 * max(dot(n, sunN), 0.0) + 0.4 * n.y);
+              gc = mix(gc, leaf, 1.0 - smoothstep(0.82, 1.0, dd));
+            }
+            diffuseColor.rgb = mix(g0, mix(gc, mix(g0, vec3(0.15, 0.19, 0.065), den * 0.35), smoothstep(0.3, 0.9, pix)), sc);
+          }
+          #endif
           // the shadows of the clouds drifting over the land with the wind
           float cl = tNoise(vTWorld.xz * 0.0042 + uCloudT * vec2(0.03, 0.012)) * 0.65 + tNoise(vTWorld.xz * 0.011 + uCloudT * vec2(0.05, 0.02) + 7.0) * 0.35;
           diffuseColor.rgb *= 1.0 - smoothstep(0.5, 0.72, cl) * clamp(uCloudAmt * 1.3, 0.0, 1.0) * 0.36;
@@ -830,10 +874,65 @@ export class World {
         .replace('#include <normal_fragment_begin>', 'vec2 tNUv = steep > 0.5 ? sideUv : vNormalMapUv;\n' + THREE.ShaderChunk.normal_fragment_begin.replaceAll('vNormalMapUv', 'tNUv'))
         .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('vNormalMapUv', 'tNUv'));
     };
-    mat.customProgramCacheKey = () => (FIELDS ? 'terrain-fields' : 'terrain-cliffs') + (AL ? (LOWQ ? '-alps-lo' : '-alps') : '');
+    mat.customProgramCacheKey = () => (FIELDS ? 'terrain-fields' : 'terrain-cliffs') + (AL ? (LOWQ ? '-alps-lo' : '-alps') : '') + (SCRUB ? '-scrub' : '');
     this.terrain = new THREE.Mesh(geo, mat);
     this.terrain.receiveShadow = true;
     this.scene.add(this.terrain);
+    this._tileTerrain();
+  }
+
+  // The land in square tiles, so what's behind you isn't drawn, and on the huge maps far tiles with fewer triangles.
+  // The tiles share the land's own points (add-ons still find and repaint them on this.terrain) and differ only in
+  // which triangles they draw. A coarser tile keeps every point along its edges, so no gaps open between tiles.
+  _tileTerrain() {
+    const geo = this.terrain.geometry, pos = geo.attributes.position.array, S = 64, steps = PLAY_HALF >= 1000 ? [1, 2, 4] : [1], idx = [], M = N - 1;
+    this.tiles = [];
+    for (let tj = 0; tj < M; tj += S) for (let ti = 0; ti < M; ti += S) {
+      const w = Math.min(S, M - ti), h = Math.min(S, M - tj), at = (i, j) => (tj + j) * N + ti + i, ranges = [];
+      for (const st of steps) {
+        const start = idx.length;
+        if (st > 1 && (w % st || h % st)) { ranges.push(ranges[ranges.length - 1]); continue; }
+        for (let j = 0; j < h; j += st) for (let i = 0; i < w; i += st) {
+          if (st === 1) { const a = at(i, j), b = a + 1, c = a + N, d = c + 1; idx.push(a, c, b, b, c, d); continue; }
+          // a fan round the middle of the block, through every point where it lies on the tile's edge
+          const mid = at(i + st / 2, j + st / 2), ring = [];
+          for (let k = 0; k < st; k += j === 0 ? 1 : st) ring.push(at(i + k, j));
+          for (let k = 0; k < st; k += i + st === w ? 1 : st) ring.push(at(i + st, j + k));
+          for (let k = 0; k < st; k += j + st === h ? 1 : st) ring.push(at(i + st - k, j + st));
+          for (let k = 0; k < st; k += i === 0 ? 1 : st) ring.push(at(i, j + st - k));
+          for (let k = 0; k < ring.length; k++) idx.push(mid, ring[(k + 1) % ring.length], ring[k]);
+        }
+        ranges.push([start, idx.length - start]);
+      }
+      let lo = Infinity, hi = -Infinity;
+      for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) { const y = pos[at(i, j) * 3 + 1]; if (y < lo) lo = y; if (y > hi) hi = y; }
+      const a = at(0, 0) * 3, b = at(w, h) * 3, c = new THREE.Vector3((pos[a] + pos[b]) / 2, (lo + hi) / 2, (pos[a + 2] + pos[b + 2]) / 2);
+      this.tiles.push({ ranges, c, r: Math.hypot(pos[b] - pos[a], pos[b + 2] - pos[a + 2], hi - lo) / 2, lod: 0 });
+    }
+    const index = new THREE.BufferAttribute(new Uint32Array(idx), 1);
+    for (const t of this.tiles) {
+      const g = t.geo = new THREE.BufferGeometry();
+      for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
+      g.setIndex(index);
+      g.setDrawRange(...t.ranges[0]);
+      g.boundingSphere = new THREE.Sphere(t.c, t.r + 1);
+      const m = new THREE.Mesh(g, this.terrain.material);
+      m.receiveShadow = true; m.name = 'land';
+      this.terrain.add(m);
+    }
+    geo.setIndex(null);
+    // (the whole is only there for its points and its tiles)
+    this.terrain.layers.disableAll();
+  }
+
+  _updateTiles(cam) {
+    if (!this.tiles || this.tiles[0].ranges.length < 2) return;
+    const near = { low: 380, medium: 550, high: 850, ultra: 1300 }[this.game.qualityName ? this.game.qualityName() : 'high'] || 850;
+    const C = this.game.camera, z = C ? Math.tan((C.fov * Math.PI) / 360) / 0.6 : 1;
+    for (const t of this.tiles) {
+      const d = Math.max(0, t.c.distanceTo(cam) - t.r) * Math.min(1, z), lod = d < near ? 0 : d < near * 2.4 ? 1 : 2;
+      if (lod !== t.lod) { t.lod = lod; t.geo.setDrawRange(...t.ranges[lod]); }
+    }
   }
 
   // The sea. Its own shader: waves from a tiling wave map at three scales drifting with the wind, the sky and its
@@ -877,7 +976,7 @@ export class World {
         // the sky as the sky dome draws it (gradient, sun glow and clouds), without the sun's disc
         vec3 skyAt(vec3 d){
           float h = max(d.y, 0.0);
-          vec3 col = mix(horizon, top, smoothstep(0.0, 0.6, h));
+          vec3 col = mix(airTint(horizon, d), top, smoothstep(0.0, 0.6, h));
           float s = max(dot(d, sunDir), 0.0);
           col += sunColor * (pow(s, 48.0) * 0.4 + pow(s, 5.0) * 0.14);
           vec2 cm = texture2D(cloudMap, d.xz / (1.0 + h) * 0.5 + 0.5).rg;
@@ -971,7 +1070,7 @@ export class World {
           #include <colorspace_fragment>
           #include <fog_fragment>
         }`,
-      defines: { WATER_Q: Q },
+      defines: { WATER_Q: Q, FOG_FRAG: 1 },
       transparent: true,
       fog: true,
       side: THREE.DoubleSide,
@@ -1119,7 +1218,7 @@ export class World {
   // ---------------------------------------------------------------- sky & light
   _buildSky() {
     const horizon = new THREE.Color(0xd2bf9f);
-    this.scene.fog = new THREE.Fog(horizon.clone(), 70, 720);
+    this.scene.fog = linearFog(new THREE.Fog(horizon.clone(), 70, 720));
     this.scene.background = horizon.clone();
     const mat = new THREE.ShaderMaterial({
       uniforms: {
@@ -1133,17 +1232,18 @@ export class World {
         cloudAmount: { value: 0.55 },
         cloudMap: { value: this._cloudTarget().texture },
         stars: { value: 0 },
+        fogSun: { value: AIR.sun }, fogGlow: { value: AIR.glow }, fogCool: { value: AIR.cool },
       },
       vertexShader: `varying vec3 vDir;
         void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; uniform vec3 sunDir; uniform vec3 sunColor;
         uniform vec3 cloudLo; uniform vec3 cloudHi; uniform float stars; uniform sampler2D cloudMap;
-        varying vec3 vDir;
+        varying vec3 vDir;${AIR_GLSL}
         float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
         void main(){
           vec3 d = normalize(vDir);
           float h = d.y;
-          vec3 col = mix(horizon, top, smoothstep(0.0, 0.6, h));
+          vec3 col = mix(airTint(horizon, d), top, smoothstep(0.0, 0.6, h));
           col = mix(col, bottom, smoothstep(0.0, -0.25, h));
           float s = max(dot(d, sunDir), 0.0);
           col += sunColor * (pow(s, 1200.0) * 8.0 + pow(s, 48.0) * 0.4 + pow(s, 5.0) * 0.14);
@@ -1173,6 +1273,64 @@ export class World {
     this.sky.frustumCulled = false;
     this.scene.add(this.sky);
     this._bakeEnvironment();
+  }
+
+  // The light over the land, worked out once on the graphics card whenever the sun moves, from a map of the ground's
+  // height. r: how high the hills' shadow reaches here (above it you're in the sun), so a low sun lays long shadows
+  // across the valleys on the ground, the trees and the rocks alike; g: how much of the sky is open here.
+  _bakeLandLight() {
+    const renderer = this.game.renderer;
+    if (!renderer || !this.heights) return;
+    const key = SUN_DIR.toArray().map((v) => v.toFixed(3)).join();
+    if (key === this.landKey) return;
+    this.landKey = key;
+    const half = WORLD_HALF;
+    if (!this.landRT) {
+      const n = (this.game.qualityName ? this.game.qualityName() : 'high') === 'low' ? 384 : 768, data = new Uint16Array(n * n * 2);
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) data[(j * n + i) * 2] = THREE.DataUtils.toHalfFloat(this.heightAt(-half + ((i + 0.5) / n) * half * 2, -half + ((j + 0.5) / n) * half * 2));
+      const t = new THREE.DataTexture(data, n, n, THREE.RGFormat, THREE.HalfFloatType);
+      t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+      this.landH = t;
+      this.landRT = new THREE.WebGLRenderTarget(n, n, { format: THREE.RGFormat, type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
+      LAND.map.value = this.landRT.texture;
+      LAND.rect.value.set(-half, -half, 1 / (half * 2), 1 / (half * 2));
+    }
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { tH: { value: this.landH }, size: { value: half * 2 }, cell: { value: (half * 2) / this.landH.image.width }, sun: { value: SUN_DIR }, top: { value: this.maxHeight } },
+      vertexShader: 'varying vec2 vP; void main(){ vP = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: `uniform sampler2D tH; uniform float size; uniform float cell; uniform vec3 sun; uniform float top; varying vec2 vP;
+        void main(){
+          float h = texture2D(tH, vP).r, len = max(length(sun.xz), 1e-3), rise = sun.y / len, ceil_ = -1000.0;
+          vec2 dir = sun.xz / len / size;
+          float t = cell * 1.6;
+          for (int i = 0; i < 70; i++) {
+            vec2 q = vP + dir * t;
+            if (t * rise + h > top || q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) break;
+            ceil_ = max(ceil_, texture2D(tH, q).r - t * rise);
+            t += max(cell * 0.7, t * 0.055);
+          }
+          float open = 0.0;
+          for (int k = 0; k < 8; k++) {
+            float a = float(k) * 0.7854 + 0.3; vec2 d = vec2(cos(a), sin(a)); float s = 0.0;
+            for (int i = 0; i < 6; i++) { float r = cell * 1.5 * pow(1.75, float(i)); float up = (texture2D(tH, vP + d * r / size).r - h) / r; s = max(s, up / sqrt(1.0 + up * up)); }
+            open += 1.0 - s;
+          }
+          open /= 8.0;
+          gl_FragColor = vec4(ceil_, 0.5 + 0.5 * open * open, 0.0, 1.0);
+        }`,
+      depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+    });
+    this._drawInto(this.landRT, mat);
+  }
+
+  // one picture drawn over a whole texture
+  _drawInto(target, mat) {
+    const renderer = this.game.renderer, geo = new THREE.PlaneGeometry(2, 2), sc = new THREE.Scene(), was = renderer.getRenderTarget();
+    const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; sc.add(m);
+    renderer.setRenderTarget(target);
+    renderer.render(sc, new THREE.Camera());
+    renderer.setRenderTarget(was);
+    geo.dispose(); mat.dispose();
   }
 
   // The clouds, drawn once into a texture when the time of day or the weather changes (r: how much cloud, g: how
@@ -1223,12 +1381,7 @@ export class World {
         }`,
       depthTest: false, depthWrite: false,
     });
-    const geo = new THREE.PlaneGeometry(2, 2), sc = new THREE.Scene(), was = renderer.getRenderTarget();
-    const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; sc.add(m);
-    renderer.setRenderTarget(this._cloudTarget());
-    renderer.render(sc, new THREE.Camera());
-    renderer.setRenderTarget(was);
-    geo.dispose(); mat.dispose();
+    this._drawInto(this._cloudTarget(), mat);
   }
 
   // Image-based lighting: bake the sky into a prefiltered environment map for reflections
@@ -1284,6 +1437,14 @@ export class World {
     L.cloudAmt.value = clamp(+p.clouds, 0, 1);
     L.sunCol.value.set(p.sunLight).multiplyScalar(Math.min(4, +p.sunIntensity));
     this.atmosphere = p;
+    // the air: aglow toward the sun, and with a low sun cold and blue on the far side of the sky
+    const low = (1 - smoothstep(0.3, 0.75, SUN_DIR.y)) * clamp((+p.sunIntensity - 1.4) / 1.6, 0, 1);
+    LAND.ground.value = 1 + 0.75 * low; LAND.things.value = 1 - 0.42 * low;
+    AIR.sun.set(SUN_DIR.toArray());
+    AIR.cool.set([0.36 * low, 0.17 * low, -0.12 * low]);
+    this._airGlow = u.sunColor.value.toArray();
+    AIR.glow.set(this._airGlow);
+    this._bakeLandLight();
     this._bakeEnvironment();
     return p;
   }
@@ -1331,6 +1492,9 @@ export class World {
     this.sun = sun;
   }
 
+  // for a material's onBeforeCompile (add-ons too): in the shadow of the hills
+  landLit(sh) { landLit(sh); }
+
   // Light the shaders share: the time for drifting cloud shadows, how cloudy it is, the sun's way and colour (for
   // light through leaves and grass)
   lightU() {
@@ -1339,7 +1503,10 @@ export class World {
 
   updateSky(camPos) {
     this.sky.position.copy(camPos);
+    this._updateTiles(camPos);
     this._updateUnderwater(camPos);
+    const wet = !!(this._uw && this._uw.under);
+    if (wet !== !!this._wetAir) { this._wetAir = wet; if (wet) AIR.glow.fill(0); else if (this._airGlow) AIR.glow.set(this._airGlow); }
     if (this.windU) this.windU.value = performance.now() / 1000;
     this.lightU().cloudT.value = performance.now() / 1000;
   }
@@ -1410,12 +1577,14 @@ export class World {
     leafGeo.scale(1.3, 1.45, 1.3);
     const V = hd ? vegTextures() : null;
     const trunkMat = hd ? new THREE.MeshStandardMaterial({ map: V.bark, color: 0xb3a592, roughness: 0.95 }) : new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 1, flatShading: true });
+    trunkMat.onBeforeCompile = this.landLit;
     // the crowns sway in the wind (each tree a little out of step with its neighbours); a winter mission can lay snow
     // on them (snowU); foliage cards keep their soft outward normals on both sides
     this.windU = { value: 0 };
     this.snowU = { value: 0 };
     const sway = (m, cards) => {
       m.onBeforeCompile = (shader) => {
+        landLit(shader);
         shader.uniforms.uWind = this.windU;
         shader.uniforms.uSnow = this.snowU;
         const L = this.lightU();
@@ -1551,6 +1720,7 @@ export class World {
     const rockGeo2 = hd ? rockGeoHD() : rockGeo();
     const rockMat = hd ? Object.assign(worldUVMaterial({ map: this.tex.ground, normalMap: this.tex.groundN, normalScale: 0.55, scale: 0.3, roughness: 1, color: 0xcdc6ba }), { vertexColors: true, flatShading: true }) : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true });
     const rockCount = Math.round(190 * VEGETATION.rocks * clamp(areaOut, 1, 4)), rocksIn = Math.round(140 * VEGETATION.rocks * clamp(areaIn, 1, 4));
+    if (!hd) rockMat.onBeforeCompile = this.landLit;
     this.rockMesh = new THREE.InstancedMesh(rockGeo2, rockMat, Math.max(1, rockCount));
     placed = 0; tries = 0;
     while (placed < rockCount && tries < 8000 * clamp(areaOut, 1, 4)) {
