@@ -38,7 +38,11 @@ void fragment() {
 	}
 	ALBEDO = wood > 0.5 ? b * wood_tint : t.rgb * tint * look * gain;
 	NORMAL = normalize(crown);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	ALBEDO *= 0.7;
+#else
 	BACKLIGHT = ALBEDO * (wood > 0.5 ? 0.0 : 0.55);
+#endif
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.12;
 }

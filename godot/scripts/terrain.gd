@@ -32,6 +32,7 @@ static var _ground: ShaderMaterial
 ## The full trees and their shadows, and the light ones that take their place farther off.
 static var _full: Array[MultiMeshInstance3D] = []
 static var _light: Array[MultiMeshInstance3D] = []
+static var _far: Array[MultiMeshInstance3D] = []
 
 
 static func setup() -> void:
@@ -391,6 +392,7 @@ static func build(w: Node3D) -> void:
 	_grass.clear()
 	_full.clear()
 	_light.clear()
+	_far.clear()
 	if air:
 		_build_air(w)
 		return
@@ -493,6 +495,9 @@ static func detail(q: int, mobile: bool) -> void:
 		m.visibility_range_end = near
 	for m in _light:
 		m.visibility_range_begin = near
+		m.visibility_range_end = near * 2.2
+	for m in _far:
+		m.visibility_range_begin = near * 2.2
 	if air or _grass.is_empty():
 		return
 	var reach: float = [0.0, 30.0, 45.0, 62.0][q] * (0.7 if mobile else 1.0)
@@ -568,8 +573,8 @@ static func _vegetation(w: Node3D) -> void:
 		c.position = Vector3(x, y + 3.5, z)
 		trunks.add_child(c)
 		n += 1
-	var meshes := {"conifer": [Plants.spruce(needles, false), Plants.spruce(needles, true)],
-		"leafy": [Plants.broadleaf(leaves, false), Plants.broadleaf(leaves, true)], "bush": [Plants.bush(shrub)], "rock": [Plants.rock(stone)]}
+	var meshes := {"conifer": [Plants.spruce(needles, false), Plants.spruce(needles, true), Plants.distant(needles, true)],
+		"leafy": [Plants.broadleaf(leaves, false), Plants.broadleaf(leaves, true), Plants.distant(leaves, false)], "bush": [Plants.bush(shrub)], "rock": [Plants.rock(stone)]}
 	if has_oasis:
 		meshes["palm"] = [Plants.palm(Plants.leaf_mat("palm", Color(0.82, 0.95, 0.78), 0.85, 0.2))]
 	for kind in meshes:
@@ -580,7 +585,7 @@ static func _vegetation(w: Node3D) -> void:
 		if meshes[kind].size() == 1:
 			_cells(w, meshes[kind][0], sets[kind], 150.0, 230.0 if kind == "bush" else (420.0 if kind == "rock" else 0.0))
 			continue
-		# full trees near the camera, light ones beyond (and always out where you can't go)
+		# full trees near the camera, light ones beyond, and the simplest far off (and always out where you can't go)
 		var full := _cells(w, meshes[kind][0], inside, 60.0)
 		for c in full:
 			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -590,7 +595,10 @@ static func _vegetation(w: Node3D) -> void:
 		_full.append_array(full)
 		_full.append_array(shade)
 		_light.append_array(_cells(w, meshes[kind][1], inside, 60.0))
-		for c in _cells(w, meshes[kind][1], outside, 300.0):
+		var dist := _cells(w, meshes[kind][2], inside, 60.0)
+		_far.append_array(dist)
+		dist.append_array(_cells(w, meshes[kind][2], outside, 300.0))
+		for c in dist:
 			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
@@ -663,7 +671,7 @@ static func _build_air(w: Node3D) -> void:
 
 ## Pines in the woods' patches, off the crags and below the tree line, kept off the airbases; seen out to 2.5 km.
 static func _forest(w: Node3D) -> void:
-	var pine := Plants.spruce(Plants.leaf_mat("spruce", Color(0.86, 0.96, 0.82), 1.1, 0.0), true)
+	var pine := Plants.distant(Plants.leaf_mat("spruce", Color(0.86, 0.96, 0.82), 1.1, 0.0), true)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 99
 	var want := 2500 if w.mobile else 6000

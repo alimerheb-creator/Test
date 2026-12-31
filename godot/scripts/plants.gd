@@ -156,6 +156,23 @@ static func broadleaf(mat: Material, light: bool) -> ArrayMesh:
 	return m
 
 
+## A tree in the far distance: two crossed cards for a spruce (the branch picture stands in for the whole tree), a trunk
+## and three tufts for a broad-leaved one.
+static func distant(mat: Material, conifer: bool) -> ArrayMesh:
+	var m := ArrayMesh.new()
+	var b := Build.new()
+	if conifer:
+		for i in 2:
+			var a := i * PI / 2.0
+			_branch(b, Vector3(0, 0.5, 0), Vector3.UP, 8.2, 4.6, 0.0, 1, Vector3(cos(a), 0, sin(a)), 0.4, 0.0, 0.6)
+	else:
+		_tube(b, [[Vector3(0, -0.4, 0), 0.24], [Vector3(0, 3.6, 0), 0.14]], 3)
+		for e in [[Vector3(0, 4.5, 0), Vector3(1, 0.1, 0.2)], [Vector3(0, 4.4, 0), Vector3(-0.2, 0.1, 1)], [Vector3(0, 4.3, 0), Vector3(0.1, 1, 0.1)]]:
+			_tuft(b, e[0], (e[1] as Vector3).normalized(), 0.4, 5.0, Vector3(0, 3.6, 0), 0.8, 0.5, 0.0)
+	b.to(m, mat)
+	return m
+
+
 static func bush(mat: Material) -> ArrayMesh:
 	var g := RandomNumberGenerator.new()
 	g.seed = 3

@@ -18,11 +18,11 @@ const TAKEDOWN := [[0.0, Vector3(0.22, -0.4, -0.3), Vector3(0.3, 0.2, -0.3)],
 	[0.68, Vector3(0.03, -0.24, -0.48), Vector3(-1.3, 0.05, -0.1)],
 	[1.0, Vector3(0.25, -0.45, -0.25), Vector3(0.3, 0.3, -0.4)]]
 const VM := {
-	"ar": {"hip": Vector3(0.17, -0.19, -0.5), "ads_y": 0.075, "muzzle": Vector3(0, 0.012, -0.66)},
-	"smg": {"hip": Vector3(0.16, -0.18, -0.46), "ads_y": 0.062, "muzzle": Vector3(0, 0.01, -0.2)},
-	"lmg": {"hip": Vector3(0.18, -0.21, -0.52), "ads_y": 0.08, "muzzle": Vector3(0, 0.015, -0.72)},
-	"sniper": {"hip": Vector3(0.17, -0.19, -0.5), "ads_y": 0.078, "muzzle": Vector3(0, 0.01, -0.84)},
-	"pistol": {"hip": Vector3(0.14, -0.15, -0.42), "ads_y": 0.045, "muzzle": Vector3(0, 0.02, -0.15)},
+	"ar": {"hip": Vector3(0.17, -0.19, -0.5)},
+	"smg": {"hip": Vector3(0.16, -0.18, -0.46)},
+	"lmg": {"hip": Vector3(0.18, -0.21, -0.52)},
+	"sniper": {"hip": Vector3(0.17, -0.19, -0.5)},
+	"pistol": {"hip": Vector3(0.14, -0.15, -0.42)},
 }
 
 var w: Node
@@ -73,6 +73,7 @@ var knife: Node3D
 var vehicle: Node = null
 var near_vehicle: Node = null
 var _forearm: MeshInstance3D
+var _gun_mat: ShaderMaterial
 var _melee_len := 0.5
 var _melee_back := false
 var _melee_due := false
@@ -141,62 +142,33 @@ func _part(parent: Node3D, kind: String, size: Vector3, pos: Vector3, rx: float,
 	parent.add_child(mi)
 
 
+## The web game's gun, its moving parts and the hands on it (models/gun_*.scn), with the red dot and the left forearm.
 func _build_gun(id: String) -> Node3D:
-	var g := Node3D.new()
+	var g: Node3D = (load("res://models/gun_%s.scn" % id) as PackedScene).instantiate()
 	vm.add_child(g)
-	var M: Material = w.mat("gunmetal")
-	var P: Material = w.mat("polymer")
-	var parts := []
-	match id:
-		"ar":
-			parts = [["b", Vector3(0.055, 0.075, 0.3), Vector3(0, 0, 0), 0.0, M], ["b", Vector3(0.062, 0.062, 0.26), Vector3(0, 0.002, -0.27), 0.0, P],
-				["c", Vector3(0.011, 0.2, 0), Vector3(0, 0.01, -0.5), PI / 2, M], ["b", Vector3(0.022, 0.03, 0.05), Vector3(0, 0.012, -0.62), 0.0, M],
-				["b", Vector3(0.045, 0.075, 0.2), Vector3(0, -0.012, 0.24), 0.0, P], ["b", Vector3(0.028, 0.13, 0.06), Vector3(0, -0.1, -0.06), 0.25, M],
-				["b", Vector3(0.03, 0.09, 0.045), Vector3(0, -0.075, 0.08), -0.35, P], ["b", Vector3(0.025, 0.012, 0.42), Vector3(0, 0.044, -0.12), 0.0, M],
-				["b", Vector3(0.034, 0.042, 0.08), Vector3(0, 0.072, -0.02), 0.0, M]]
-		"smg":
-			parts = [["b", Vector3(0.05, 0.075, 0.22), Vector3(0, 0, 0), 0.0, P], ["c", Vector3(0.01, 0.08, 0), Vector3(0, 0.01, -0.15), PI / 2, M],
-				["b", Vector3(0.025, 0.08, 0.03), Vector3(0, -0.075, -0.08), 0.0, P], ["b", Vector3(0.028, 0.17, 0.035), Vector3(0, -0.1, 0.06), -0.2, M],
-				["b", Vector3(0.008, 0.008, 0.18), Vector3(0.018, -0.005, 0.2), 0.0, M], ["b", Vector3(0.008, 0.008, 0.18), Vector3(-0.018, -0.005, 0.2), 0.0, M],
-				["b", Vector3(0.04, 0.06, 0.012), Vector3(0, -0.01, 0.29), 0.0, P], ["b", Vector3(0.032, 0.036, 0.07), Vector3(0, 0.058, 0.0), 0.0, M]]
-		"lmg":
-			parts = [["b", Vector3(0.07, 0.09, 0.36), Vector3(0, 0, 0), 0.0, M], ["b", Vector3(0.072, 0.065, 0.26), Vector3(0, 0.005, -0.3), 0.0, P],
-				["c", Vector3(0.014, 0.34, 0), Vector3(0, 0.012, -0.55), PI / 2, M], ["b", Vector3(0.1, 0.11, 0.13), Vector3(-0.02, -0.1, -0.03), 0.0, w.mat("olive")],
-				["b", Vector3(0.05, 0.085, 0.22), Vector3(0, -0.012, 0.27), 0.0, P], ["b", Vector3(0.032, 0.09, 0.045), Vector3(0, -0.08, 0.1), -0.35, P],
-				["b", Vector3(0.01, 0.01, 0.22), Vector3(0.015, -0.04, -0.45), 0.0, M], ["b", Vector3(0.01, 0.01, 0.22), Vector3(-0.015, -0.04, -0.45), 0.0, M],
-				["b", Vector3(0.036, 0.044, 0.08), Vector3(0, 0.075, -0.04), 0.0, M]]
-		"sniper":
-			parts = [["b", Vector3(0.05, 0.07, 0.3), Vector3(0, 0, 0), 0.0, M], ["c", Vector3(0.011, 0.5, 0), Vector3(0, 0.012, -0.55), PI / 2, M],
-				["b", Vector3(0.055, 0.1, 0.34), Vector3(0, -0.02, 0.26), 0.0, w.mat("tan")], ["b", Vector3(0.06, 0.05, 0.3), Vector3(0, -0.01, -0.22), 0.0, w.mat("tan")],
-				["c", Vector3(0.022, 0.3, 0), Vector3(0, 0.078, -0.03), PI / 2, M], ["b", Vector3(0.012, 0.012, 0.03), Vector3(0.04, 0.01, 0.08), 0.0, M],
-				["b", Vector3(0.03, 0.06, 0.05), Vector3(0, -0.06, 0.02), 0.0, M]]
-		_:
-			parts = [["b", Vector3(0.03, 0.033, 0.19), Vector3(0, 0.02, -0.05), 0.0, M], ["b", Vector3(0.028, 0.025, 0.16), Vector3(0, -0.005, -0.04), 0.0, P],
-				["b", Vector3(0.03, 0.1, 0.05), Vector3(0, -0.06, 0.03), 0.25, P], ["b", Vector3(0.004, 0.01, 0.006), Vector3(0, 0.041, -0.135), 0.0, M],
-				["b", Vector3(0.02, 0.01, 0.006), Vector3(0, 0.041, 0.035), 0.0, M]]
-	for p in parts:
-		_part(g, p[0], p[1], p[2], p[3], p[4])
+	if not _gun_mat:
+		_gun_mat = ShaderMaterial.new()
+		_gun_mat.shader = preload("res://shaders/gun.gdshader")
+	for m in g.get_children():
+		m.material_override = _gun_mat
+		m.set_meta("at", m.position)
 	if id != "pistol" and id != "sniper":
-		_part(g, "b", Vector3(0.004, 0.004, 0.002), Vector3(0, VM[id]["ads_y"], -0.06), 0.0, w.glow_mat(Color(1, 0.1, 0.05), 6.0))
-	var front := Vector3(0, -0.1, -0.08) if id == "smg" else (Vector3(-0.012, -0.075, 0.03) if id == "pistol" else Vector3(-0.01, -0.05, -0.28))
-	_part(g, "b", Vector3(0.05, 0.06, 0.09), Vector3(0.005, -0.065, 0.09), -0.3, w.mat("glove"))
-	_part(g, "p", Vector3(0.042, 0.38, 0), Vector3(0.04, -0.13, 0.3), 0.35, w.mat("olive"))
-	_part(g, "b", Vector3(0.05, 0.06, 0.09), front, 0.0, w.mat("glove"))
+		_part(g, "c", Vector3(0.0021, 0.001, 0), Vector3(0, g.get_meta("sight"), -0.06), PI / 2, w.glow_mat(Color(1, 0, 0), 1.3))
 	var fa := MeshInstance3D.new()
-	var fb := CapsuleMesh.new()
-	fb.radial_segments = 16
-	fb.rings = 4
-	fb.radius = 0.042
-	fb.height = 0.4
+	fa.name = "arm"
+	var fb := CylinderMesh.new()
+	fb.radial_segments = 14
+	fb.rings = 1
+	fb.top_radius = 0.045
+	fb.bottom_radius = 0.032
+	fb.height = 1.0
 	fa.mesh = fb
 	fa.material_override = w.mat("olive")
 	fa.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	g.add_child(fa)
-	fa.position = front + Vector3(-0.1, -0.06, 0.16)
-	fa.rotation = Vector3(0.3 + PI / 2, -0.55, 0)
 	var f := Node3D.new()
 	g.add_child(f)
-	f.position = VM[id]["muzzle"]
+	f.position = g.get_meta("muzzle") + Vector3(0, 0, -0.03)
 	var q := MeshInstance3D.new()
 	var qm := QuadMesh.new()
 	qm.size = Vector2(0.22, 0.22)
@@ -718,6 +690,42 @@ func _shoot(g: Dictionary) -> void:
 	_kick = minf(_kick + 0.6, 1.0)
 
 
+## The gun's moving parts: the bolt or slide goes back with each shot; reloading, the left hand takes the magazine out and
+## down, brings a new one up, and works the bolt.
+func _work(g: Node3D, k: float) -> void:
+	var hand: Node3D = g.get_node("hand")
+	var mag_: Node3D = g.get_node_or_null("mag")
+	var bolt: Node3D = g.get_node_or_null("slide") if g.has_node("slide") else g.get_node_or_null("bolt")
+	var travel: float = g.get_meta("travel")
+	var back := 0.0 if slots[cur] == "sniper" else clampf(_kick * 1.6, 0.0, 1.0)
+	var hp: Vector3 = hand.get_meta("at")
+	if k >= 0.0 and mag_:
+		var at: Vector3 = mag_.get_meta("at")
+		var pouch := Vector3(-0.1, -0.34, 0.12)
+		var out := smoothstep(0.18, 0.36, k) - smoothstep(0.42, 0.62, k)
+		mag_.position = at.lerp(at + pouch, out)
+		var hold := at + Vector3(-0.03, -0.05, 0) + pouch * out
+		var on := smoothstep(0.02, 0.16, k) - smoothstep(0.64, 0.74, k)
+		hp = hp.lerp(hold, on)
+		if bolt:
+			var pull := smoothstep(0.72, 0.8, k) - smoothstep(0.9, 0.96, k)
+			back = smoothstep(0.8, 0.86, k) - smoothstep(0.88, 0.91, k)
+			hp = hp.lerp(bolt.get_meta("at") + Vector3(-0.035, 0.01, travel * back), pull)
+	elif mag_:
+		mag_.position = mag_.get_meta("at")
+	hand.position = hp
+	if bolt:
+		bolt.position = bolt.get_meta("at") + Vector3(0, 0, travel * back)
+	# the left forearm, from the elbow to the wrist
+	var arm: Node3D = g.get_node("arm")
+	var wrist := hp + Vector3(-0.03, -0.04, 0.04)
+	var elbow: Vector3 = g.get_meta("elbow")
+	var d := elbow - wrist
+	var y := d.normalized()
+	var x := y.cross(Vector3.FORWARD).normalized()
+	arm.transform = Transform3D(Basis(x, y * d.length(), x.cross(y)), wrist + d * 0.5)
+
+
 func _viewmodel(dt: float, hs: float, sprint: bool) -> void:
 	var id: String = slots[cur]
 	var g := gun()
@@ -729,7 +737,7 @@ func _viewmodel(dt: float, hs: float, sprint: bool) -> void:
 	var near_wall := not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(ct.origin, ct.origin - ct.basis.z * 0.75, 1)).is_empty()
 	_lower = move_toward(_lower, 1.0 if (near_wall or sprint) and ads < 0.5 else 0.0, dt * 5.0)
 	var hip: Vector3 = VM[id]["hip"]
-	var pos := hip.lerp(Vector3(0, -float(VM[id]["ads_y"]), -0.3), ads)
+	var pos := hip.lerp(Vector3(0, -float(models[id].get_meta("sight")), -0.3), ads)
 	var bobk := (0.25 if ads > 0.5 else 1.0) * clampf(hs / 4.5, 0.0, 1.5)
 	pos += Vector3(sin(_bob) * 0.008, -absf(cos(_bob)) * 0.01, 0) * bobk
 	pos += Vector3(-_sway.x, _sway.y, 0) * (0.3 if ads > 0.5 else 1.0)
@@ -738,8 +746,9 @@ func _viewmodel(dt: float, hs: float, sprint: bool) -> void:
 	pos += Vector3(0.0, -0.06, 0.04) * _lower
 	if _reload_t > 0.0:
 		var dip := sin((1.0 - _reload_t / float(g["reload"])) * PI)
-		rot += Vector3(-0.7 * dip, 0.3 * dip, 0.5 * dip)
-		pos.y -= 0.08 * dip
+		# (rolled so you see the magazine change)
+		rot += Vector3(0.12 * dip, 0.2 * dip, -0.5 * dip)
+		pos += Vector3(-0.09, 0.06, 0.0) * dip
 	if _switch_t > 0.0:
 		pos.y -= _switch_t * 0.5
 	if _melee_t > 0.0:
@@ -761,6 +770,7 @@ func _viewmodel(dt: float, hs: float, sprint: bool) -> void:
 	else:
 		knife.visible = false
 	_forearm.visible = knife.visible
+	_work(models[id], 1.0 - _reload_t / float(g["reload"]) if _reload_t > 0.0 else -1.0)
 	vm.position = vm.position.lerp(pos, 1.0 - exp(-25.0 * dt))
 	vm.rotation = vm.rotation.lerp(rot, 1.0 - exp(-18.0 * dt))
 

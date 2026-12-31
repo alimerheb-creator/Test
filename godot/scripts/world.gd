@@ -383,12 +383,12 @@ func set_quality(q: int) -> void:
 	quality = clampi(q, 0, 3)
 	var vp := get_viewport()
 	env.ssao_enabled = fplus and quality >= 1
-	env.sdfgi_enabled = fplus and quality >= 2
+	env.sdfgi_enabled = fplus and quality >= 3  # (costs a quarter of the frame and much memory: ULTRA only)
 	env.volumetric_fog_enabled = fplus and quality >= 2
 	env.ssil_enabled = fplus and quality >= 3
 	env.ssr_enabled = fplus and quality >= 3
 	env.glow_enabled = quality >= 1
-	# the bounced light (HIGH and up) takes the place of the blue ambient light, so the blue fill makes up for it; and the
+	# the bounced light (ULTRA) takes the place of the blue ambient light, so the blue fill makes up for it; and the
 	# Compatibility renderer adds its lights up brighter
 	blue.light_energy = D.LOOK["fill_energy"] * (3.2 if env.sdfgi_enabled else 1.0)
 	sun.light_energy = D.LOOK["sun_energy"] * (0.5 if method == "gl_compatibility" else 1.0)
