@@ -1,17 +1,13 @@
 missing glColorMaski
 graphics: Apple Software Renderer, OpenGL ES 3.0 APPLE-21.1.1
-started in 12 ms
-started in 739 ms
-2026-12-31 20:53:55.556 SixthFront[22762:71547] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x10c81a400>.
-2026-12-31 20:53:55.570 SixthFront[22762:71547] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x10c81a400>.
-0 frames a second: game 10.7 ms, page 865.8 ms
+started in 13 ms
+started in 102 ms
+2026-12-31 21:22:56.088 SixthFront[25548:76614] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x10d019200>.
+2026-12-31 21:22:56.089 SixthFront[25548:76614] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x10d019200>.
+0 frames a second: game 10.3 ms, page 1294.7 ms
 warning THREE.WebGLRenderer: EXT_color_buffer_float extension not supported.
-0 frames a second: game 51832.2 ms, page 836.4 ms
-TEST {"t":60,"state":"loading","quality":"auto","touch":true,"view":"1210x834@2","pixels":"300x150","calls":1,"sound":"none"}
-0 frames a second: game 4895.7 ms, page 829.6 ms
-TEST {"t":66,"state":"loading","quality":"auto","touch":true,"view":"1210x834@2","pixels":"300x150","calls":1,"sound":"none"}
-0 frames a second: game 40975.1 ms, page 709.0 ms
-TEST {"t":108,"state":"loading","quality":"auto","touch":true,"view":"1210x834@2","pixels":"300x150","calls":1,"sound":"none"}
-0 frames a second: game 31976.0 ms, page 9761.9 ms
-TEST {"t":150,"state":"menu","quality":"auto","touch":true,"view":"1210x834@2","pixels":"1475x1016","calls":1,"sound":"none"}
-com.sixthfront.nativegame: 22762
+0 frames a second: game 101602.0 ms, page 873.6 ms
+TEST {"t":112,"state":"loading","quality":"auto","touch":true,"view":"1210x834@2","pixels":"300x150","calls":1,"sound":"none"}
+0 frames a second: game 2195.4 ms, page 1078.8 ms
+TEST {"t":115,"state":"loading","quality":"auto","touch":true,"view":"1210x834@2","pixels":"300x150","calls":1,"sound":"none"}
+com.sixthfront.nativegame: 25548
