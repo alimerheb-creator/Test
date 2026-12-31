@@ -196,8 +196,9 @@ bool parseColor(const Str &in, Color &c) {
       while (*p && n < 4) {
         char *q;
         while (*p && (isspace((unsigned char)*p) || *p == ',' || *p == '/')) p++;
-        v[n] = strtof(p, &q);
-        if (q == p) break;
+        float x = strtof(p, &q);
+        if (q == p) break;  // (the closing bracket: without a fourth number it stays solid)
+        v[n] = x;
         p = q;
         if (*p == '%') { pct[n] = true; p++; }
         while (isalpha((unsigned char)*p)) p++;

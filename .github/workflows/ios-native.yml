@@ -42,12 +42,15 @@ jobs:
           path: native/build/libs
           key: ios-native-libs-${{ hashFiles('native/libs.sh') }}
       - name: Hermes and SDL
-        if: steps.libs.outputs.cache-hit != 'true'
+        id: made
         run: |
+          echo "kept: ${{ steps.libs.outputs.cache-hit }}"; ls native/build/libs || true
+          if [ -f native/build/libs/env.sh ]; then exit 0; fi
+          echo "new=1" >> "$GITHUB_OUTPUT"
           mkdir -p native/ios/test
           for k in host ios ios-sim; do bash native/libs.sh $k > native/ios/test/libs-$k.txt 2>&1 || { tail -60 native/ios/test/libs-$k.txt; exit 1; }; tail -3 native/ios/test/libs-$k.txt; rm native/ios/test/libs-$k.txt; done
       - uses: actions/cache/save@v4
-        if: steps.libs.outputs.cache-hit != 'true'
+        if: steps.made.outputs.new == '1'
         with:
           path: native/build/libs
           key: ios-native-libs-${{ hashFiles('native/libs.sh') }}
