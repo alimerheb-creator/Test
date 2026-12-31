@@ -2,6 +2,7 @@
 // so the game ships without any image assets.
 import * as THREE from 'three';
 import { PHOTOS } from './photos.js';
+import { PROPS } from './props.js';
 import { hash2 } from './util.js';
 
 // Tileable value noise with integer period p
@@ -85,19 +86,55 @@ const clamp255 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
 // the lower settings, for the memory they take
 const photo = {};
 export async function loadPhotos(hi) {
-  const big = hi ? 1024 : 512;
-  await Promise.all(Object.keys(PHOTOS).map((k) => new Promise((done) => {
+  const big = hi ? 1024 : 512, all = Object.entries(PHOTOS);
+  for (const [k, p] of Object.entries(PROPS)) all.push(['prop:' + k, p.map], ['prop:' + k + 'N', p.nor]);
+  await Promise.all(all.map(([k, url]) => new Promise((done) => {
     const im = new Image();
     im.onload = () => {
-      let src = im;
-      if (im.width > big) { src = document.createElement('canvas'); src.width = src.height = big; src.getContext('2d').drawImage(im, 0, 0, big, big); }
-      photo[k] = src; done();
+      photo[k] = im;
+      if (im.width > big) {
+        const c = photo[k] = document.createElement('canvas'); c.width = c.height = big;
+        c.getContext('2d').drawImage(im, 0, 0, big, big);
+      }
+      done();
     };
     im.onerror = () => done();
-    im.src = PHOTOS[k];
+    im.src = url;
   })));
 }
-function photoTex(k, srgb = true) {
+export const propTexture = (k, bumps = false) => photoTex('prop:' + k + (bumps ? 'N' : ''), !bumps);
+
+// A cut-out picture of leaves, needles or grass. heart: a colour for its bottom-left corner, made solid (the trees' dark
+// insides are coloured from it). Seen from afar a cut-out gets thinner and thinner as its edges blur away, so every
+// smaller size of it is made here to cover as much as the full one
+export function leafTexture(k, heart = null) {
+  const src = photo[k], n = src ? src.width : 4, c = document.createElement('canvas'); c.width = c.height = n;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  if (src) x.drawImage(src, 0, 0); else { x.fillStyle = '#4d6038'; x.fillRect(0, 0, 4, 4); }
+  if (heart) { x.fillStyle = heart; x.fillRect(0, n - n * 0.09, n * 0.09, n * 0.09); }
+  const im = x.getImageData(0, 0, n, n).data;
+  let cur = new Uint8Array(n * n * 4), size = n;
+  for (let y = 0; y < n; y++) cur.set(im.subarray((n - 1 - y) * n * 4, (n - y) * n * 4), y * n * 4);
+  const CUT = 110, cover = (a, k2) => { let q = 0; for (let i = 3; i < a.length; i += 4) if (a[i] * k2 > CUT) q++; return q / (a.length / 4); };
+  const want = cover(cur, 1), mips = [{ data: cur, width: n, height: n }];
+  while (size > 1) {
+    const h = size >> 1, out = new Uint8Array(h * h * 4);
+    for (let y = 0; y < h; y++) for (let u = 0; u < h; u++) {
+      const a = (y * 2 * size + u * 2) * 4, b = a + 4, d = a + size * 4, e = d + 4, o = (y * h + u) * 4;
+      for (let q = 0; q < 4; q++) out[o + q] = (cur[a + q] + cur[b + q] + cur[d + q] + cur[e + q] + 2) >> 2;
+    }
+    let lo = 1, hi = 4;
+    for (let q = 0; q < 7; q++) { const m = (lo + hi) / 2; if (cover(out, m) < want) lo = m; else hi = m; }
+    const shown = out.slice(); for (let i = 3; i < shown.length; i += 4) shown[i] = Math.min(255, shown[i] * lo);
+    mips.push({ data: shown, width: h, height: h }); cur = out; size = h;
+  }
+  const t = new THREE.DataTexture(mips[0].data, n, n, THREE.RGBAFormat);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  t.mipmaps = mips; t.generateMipmaps = false; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+export function photoTex(k, srgb = true) {
   let src = photo[k];
   if (!src) { src = document.createElement('canvas'); src.width = src.height = 4; const x = src.getContext('2d'); x.fillStyle = srgb ? '#c4c0b8' : '#8080ff'; x.fillRect(0, 0, 4, 4); }
   return tex(src, srgb);
@@ -106,7 +143,7 @@ function photoTex(k, srgb = true) {
 export function makeTextures() {
   const S = 256;
   const surf = {};
-  for (const k of Object.keys(PHOTOS)) surf[k] = photoTex(k, !k.endsWith('N'));
+  for (const k of Object.keys(PHOTOS)) if (!['spray', 'leaves', 'blades', 'bark'].includes(k)) surf[k] = photoTex(k, !k.endsWith('N'));
 
   // Radial glow for muzzle flashes and fire particles
   const glowCanvas = document.createElement('canvas');
@@ -145,23 +182,7 @@ export function makeTextures() {
   smoke.colorSpace = THREE.SRGBColorSpace;
 
   // Grass blades on a transparent card
-  const gc = document.createElement('canvas');
-  gc.width = 128; gc.height = 128;
-  const g2 = gc.getContext('2d');
-  for (let i = 0; i < 22; i++) {
-    const bx = 8 + hash2(i, 3) * 112, lean = (hash2(i, 9) - 0.5) * 40;
-    const h = 60 + hash2(i, 5) * 66, w = 4 + hash2(i, 7) * 5;
-    const shade = 180 + hash2(i, 11) * 75;
-    g2.fillStyle = `rgb(${shade},${shade},${shade})`;
-    g2.beginPath();
-    g2.moveTo(bx - w, 128);
-    g2.quadraticCurveTo(bx + lean * 0.3, 128 - h * 0.6, bx + lean, 128 - h);
-    g2.quadraticCurveTo(bx + lean * 0.3 + 1, 128 - h * 0.6, bx + w, 128);
-    g2.closePath();
-    g2.fill();
-  }
-  const grass = new THREE.CanvasTexture(gc);
-  grass.colorSpace = THREE.SRGBColorSpace;
+  const grass = leafTexture('blades');
 
   // Grime for painted armour: mottled fading, streaks running down, and specks of chipped paint
   const grime = tex(canvasFrom(128, (x, y, o) => {
@@ -257,17 +278,16 @@ export function worldUVMaterial({ map, normalMap = null, normalScale = 1, scale 
         .replace('#include <color_fragment>', `#include <color_fragment>
           float bare = 0.0; vec2 bUv = vWUv * 0.36, bDx = dFdx(bUv), bDy = dFdy(bUv);
           if (vUpright > 0.5) {
-            float big = bN(vWUv * 0.21 + 13.0), mid = bN(vWUv * 0.9 + 3.0), fine = bN(vWUv * 6.3) * 0.6 + bN(vWUv * 17.0) * 0.4;
-            float off = big * 0.62 + mid * 0.3 + fine * 0.16;
             // rain-washed dirt in streaks, and darker toward the bigger patches
-            float run = bN(vec2(vWUv.x * 2.7, vWUv.y * 0.16 + 9.0)) * 0.65 + bN(vec2(vWUv.x * 9.0, vWUv.y * 0.35)) * 0.35;
-            diffuseColor.rgb *= mix(1.0, 0.62 + 0.38 * smoothstep(0.75, 0.35, run), 0.75);
-            bare = smoothstep(0.715, 0.735, off);
-            // the plaster's broken edge: a pale lip, and its shadow on the bricks just under it
-            diffuseColor.rgb *= 1.0 + 0.1 * smoothstep(0.69, 0.712, off) * (1.0 - bare);
-            if (bare > 0.0) {
-              vec3 bk = textureGrad(uBrick, bUv, bDx, bDy).rgb * (0.55 + 0.45 * smoothstep(0.725, 0.78, off));
-              diffuseColor.rgb = mix(diffuseColor.rgb, bk, bare);
+            float run = bN(vec2(vWUv.x * 3.1, vWUv.y * 0.18 + 9.0));
+            diffuseColor.rgb *= 0.72 + 0.28 * smoothstep(0.8, 0.3, run);
+            float off = bN(vWUv * 0.21 + 13.0) * 0.62 + bN(vWUv * 0.9 + 3.0) * 0.3;
+            if (off > 0.53) { // (the ragged edge is worked out only where there's a chance of one)
+              off += bN(vWUv * 6.3) * 0.096 + bN(vWUv * 17.0) * 0.064;
+              bare = smoothstep(0.715, 0.735, off);
+              // the plaster's broken edge: a pale lip, and its shadow on the bricks just under it
+              diffuseColor.rgb *= 1.0 + 0.1 * smoothstep(0.69, 0.712, off) * (1.0 - bare);
+              if (bare > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, textureGrad(uBrick, bUv, bDx, bDy).rgb * (0.55 + 0.45 * smoothstep(0.725, 0.78, off)), bare);
             }
           }`);
     }

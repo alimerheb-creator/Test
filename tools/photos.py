@@ -7,9 +7,9 @@ its house's paint, the ground by its map. Bricks keep their own colour.
 
   python3 -I tools/photos.py <folder with the downloads>     (missing ones are downloaded; needs Pillow and numpy)
 """
-import base64, io, json, os, sys, urllib.request
+import base64, io, json, multiprocessing, os, sys, urllib.request
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 RAW = sys.argv[1]
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'js', 'photos.js')
@@ -49,8 +49,12 @@ def even(im, mean=0.56, contrast=1.0, sat=1.0, flat=0.0):
     return pic(srgb(r / r.mean() * mean))
 
 
-def normal(name, n, res='1k'):
+def normal(name, n, res='1k', flat=False):
+    """flat: without its big slopes, which would show as a repeating pattern"""
     a = np.asarray(raw(name, 'nor_gl', res).resize((n, n), Image.BOX), np.float32) / 255 * 2 - 1
+    if flat:
+        f = np.fft.fftfreq(n)[:, None] ** 2 + np.fft.fftfreq(n)[None, :] ** 2
+        a = np.stack([a[..., c] - np.fft.ifft2(np.fft.fft2(a[..., c]) * np.exp(-f * (n / 6) ** 2 * 2)).real for c in (0, 1)] + [a[..., 2]], -1)
     return pic(a / np.linalg.norm(a, axis=-1, keepdims=True) * 0.5 + 0.5)
 
 
@@ -111,31 +115,155 @@ def sandbags(S=512):
     return pic(srgb(a)), bumps(h2, 7)
 
 
+def cutout(name, diff, alpha, box, res='2k'):
+    """A piece of a plant's picture with its background cut away; box: where on the picture, from 0 to 1"""
+    im = raw(name, diff, res); W = im.width
+    p = os.path.join(RAW, f'{name}_{alpha}_{res}.png')
+    if not os.path.exists(p): open(p, 'wb').write(fetch(json.loads(fetch('https://api.polyhaven.com/files/' + name))[alpha][res]['png']['url']))
+    m = Image.open(p); m = m.convert('L') if m.mode != 'I;16' else Image.fromarray((np.asarray(m) >> 8).astype(np.uint8))
+    im.putalpha(m); im = im.crop([int(v * W) for v in box])
+    return im.crop(im.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox())
+
+
+def put(on, im, x, y, length, ang, shade=1.0, flip=False):
+    """Lay a plant piece on the picture: its foot at (x, y), so long, pointing ang degrees from straight up"""
+    if flip: im = im.transpose(Image.FLIP_LEFT_RIGHT)
+    k = length / im.height; im = im.resize((max(1, int(im.width * k)), max(1, int(length))), Image.LANCZOS)
+    c = Image.new('RGBA', (2 * int(length * 1.3) + 2 * im.width,) * 2); h = c.width // 2
+    c.paste(im, (h - im.width // 2, h - im.height)); c = c.rotate(-ang, Image.BICUBIC)
+    r, g, b, a = c.split(); f = lambda v: min(255, int(v * shade))
+    c = Image.merge('RGBA', (r.point(f), g.point(f), b.point(f), a))
+    full = Image.new('RGBA', on.size); full.paste(c, (int(x) - h, int(y) - h)); on.alpha_composite(full)
+
+
+def plant(im, mean):
+    """evened out like the other surfaces, the see-through part filled with the average colour"""
+    a = np.asarray(im, np.float32) / 255; m = a[..., 3] > 0.5; c = lin(im.convert('RGB'))
+    avg = c[m].mean(0); c = c * (np.array(mean, np.float32) / avg); k = np.where(m, 1, a[..., 3] * 2)[..., None]
+    out = srgb(c * k + np.array(mean, np.float32) * (1 - k))
+    return Image.fromarray((np.dstack([np.clip(out, 0, 1), a[..., 3]]) * 255 + 0.5).astype(np.uint8), 'RGBA')
+
+
+def branch(S=1024):
+    """A fir branch seen flat: real twigs all along a stem, shorter toward the tip"""
+    F = lambda *b: cutout('fir_sapling_medium', 'twigs_diff', 'twigs_alpha', b)
+    big, fork, cross, tall = F(.30, .39, .65, .78), F(.62, .44, .97, .84), F(.18, .04, .44, .32), F(.64, .03, .95, .38)
+    on = Image.new('RGBA', (S, S)); rng = np.random.default_rng(11)
+    ImageDraw.Draw(on).polygon([(S / 2 - 9, S), (S / 2 + 9, S), (S / 2 + 3, S * .12), (S / 2 - 3, S * .12)], fill=(66, 50, 36, 255))
+    for i in range(11):
+        t = i / 11; y = S * (0.97 - t * 0.83)
+        for sd in (-1, 1):
+            L = S * (0.50 - 0.33 * t) * (0.92 + rng.random() * 0.16) * (0.8 if i == 0 else 1)
+            put(on, [big, fork, tall, big][(i + (sd > 0)) % 4], S / 2, y, L, sd * (62 - t * 22 + rng.random() * 8), 0.72 + 0.34 * t + rng.random() * 0.1, sd > 0)
+        put(on, cross, S / 2, y, S * 0.24, (rng.random() - 0.5) * 24, 0.85 + 0.25 * t)
+    put(on, big, S / 2, S * 0.27, S * 0.26, 0, 1.1)
+    return plant(on, (0.088, 0.128, 0.052)).resize((512, 512), Image.LANCZOS)
+
+
+def leafy(S=1024):
+    """A cluster of leaves on their twigs"""
+    F = lambda *b: cutout('searsia_lucida', 'Diffuse', 'Alpha', b)
+    # (each leaf turned to point up)
+    L = [F(.05, .07, .19, .215).rotate(-38, expand=True), F(.21, .07, .335, .17).rotate(62, expand=True), F(.27, .135, .45, .24).rotate(68, expand=True), F(.5, .02, .59, .2).rotate(14, expand=True),
+         F(.02, .2, .175, .39).rotate(-28, expand=True), F(.175, .23, .325, .395).rotate(-28, expand=True), F(.36, .225, .5, .38).rotate(32, expand=True)]
+    L = [l.crop(l.getchannel('A').getbbox()) for l in L]
+    tw = F(.26, .49, .47, .999)
+    on = Image.new('RGBA', (S, S)); rng = np.random.default_rng(5)
+    for a in (-38, 0, 36): put(on, tw, S / 2, S * 0.98, S * 0.72, a, 0.7)
+    n = 330
+    for i in range(n):
+        a = rng.random() * 6.283; r = rng.random() ** 0.55 * 0.44 * S; x = S / 2 + np.cos(a) * r; y = S * 0.48 + np.sin(a) * r * 0.98
+        out = np.degrees(np.arctan2(x - S / 2, S * 0.7 - y)); d = i / n
+        put(on, L[i % 7], x, y, S * (0.085 + rng.random() * 0.05), out + (rng.random() - 0.5) * 110, 0.42 + 0.62 * d + rng.random() * 0.16, rng.random() < 0.5)
+    return plant(on, (0.118, 0.175, 0.052)).resize((512, 512), Image.LANCZOS)
+
+
+def blades():
+    """Four kinds of grass on one picture. From the top: tall green blades and tall dry ones with seed heads, side by
+    side; under them two low strips: a short lawn, and a poorer one with dandelions and dead stalks"""
+    A = lambda *b: cutout('grass_medium_01', 'Diffuse', 'Alpha', b)
+    B = lambda *b: cutout('grass_medium_02', 'Diffuse', 'Alpha', b)
+    C = lambda *b: cutout('grass_bermuda_01', 'Diffuse', 'Alpha', b)
+    D = lambda *b: cutout('dandelion_01', 'Diffuse', 'Alpha', b)
+    long = [B(.03, .01, .175, .96), B(.35, .225, .41, .73), B(.665, .165, .79, .895), B(.15, .16, .305, .81)]
+    dead = [B(.45, .055, .615, .765), B(.545, .44, .64, .81)]
+    seeds = [A(.945, .225, .992, .558), A(.486, .307, .579, .6), A(.682, .28, .703, .557)]
+    tufts = [A(.592, .757, .79, .855), A(.592, .865, .757, .985)]
+    lawn = [C(*b) for b in ((.357, .028, .471, .314), (.535, .028, .665, .236), (.05, .414, .189, .546), (.278, .4, .46, .545), (.535, .357, .719, .55), (.781, .32, .94, .555),
+                            (.047, .678, .172, .989), (.231, .628, .389, .989), (.421, .682, .622, .991), (.697, .664, .869, .992))]
+    brown, flower, leaf = C(.04, .157, .312, .288), D(.588, .017, .787, .254), D(.02, .214, .17, .93)
+    rng = np.random.default_rng(8); S = 512; R = rng.random
+    def root(im):
+        # no light gets down to the roots
+        a = np.asarray(im, np.float32).copy(); h = a.shape[0]
+        a[..., :3] *= np.clip(0.55 + 1.2 * (h - 1 - np.arange(h)) / h, 0, 1)[:, None, None]
+        return Image.fromarray(a.astype(np.uint8), 'RGBA')
+    def tall(back, foot, n, wide):
+        on = Image.new('RGBA', (S, S))
+        for i in range(n):
+            x = S * (0.5 + (R() - 0.5) * wide); u = x / S - 0.5
+            put(on, back[i % len(back)], x, S * 1.01, S * (0.45 + 0.5 * R()) * (1 - abs(u) * 0.6), u * 150 + (R() - 0.5) * 24, 0.75 + R() * 0.4, R() < 0.5)
+        for i in range(3): put(on, foot[i % len(foot)], S * (0.38 + 0.12 * i), S * 1.005, S * (0.16 + 0.1 * R()), (i - 1) * 14, 0.8 + R() * 0.3)
+        return root(on)
+    def low(kinds, n, hmin, hmax):
+        # two pieces side by side, each dying away to both its ends, with air between the blades
+        on = Image.new('RGBA', (S * 2, S // 2)); H = S / 2
+        for i in range(n):
+            u = (i // 2 * 0.618 + 0.1 * R()) % 1; x = S * (0.09 + 0.82 * u + i % 2); e = np.sin(np.pi * u) ** 0.6
+            put(on, kinds[i % len(kinds)], x, H * 1.01, H * (hmin + (hmax - hmin) * R()) * (0.3 + 0.7 * e), (u - 0.5) * 50 + (R() - 0.5) * 40, 0.7 + 0.4 * i / n + R() * 0.12, R() < 0.5)
+        return root(on)
+    a = plant(tall(long, tufts, 24, 0.42), (0.40, 0.48, 0.22)); b = plant(tall(seeds + dead + long[:2] + seeds, tufts[:1], 22, 0.4), (0.60, 0.52, 0.28))
+    c = plant(low(lawn, 44, 0.3, 0.95), (0.38, 0.44, 0.20))
+    d = low(lawn[2:9] + [brown, leaf], 34, 0.24, 0.6)
+    d = plant(d, (0.44, 0.45, 0.22))
+    for x, h in ((0.27, 0.62),):
+        ImageDraw.Draw(d).line([(S * 2 * x, S / 2), (S * 2 * x + 5, S / 2 * (1 - h * 0.5)), (S * 2 * x, S / 2 * (1.04 - h))], fill=(150, 160, 92, 255), width=6)
+        put(d, flower, S * 2 * x, S / 2 * (1.08 - h), S / 2 * 0.17, 0, 0.95)
+    on = Image.new('RGBA', (S * 2, S * 2)); on.paste(a, (0, 0)); on.paste(b, (S, 0)); on.paste(c, (0, S)); on.paste(d, (0, S + S // 2))
+    return on.resize((512, 512), Image.LANCZOS)
+
+
+WANT = {
+    'blades': lambda: (blades(), 80),
+    'spray': lambda: (branch(), 80),
+    'leaves': lambda: (leafy(), 80),
+    'bark': lambda: (size(even(raw('island_tree_02', 'branches_diff'), mean=0.09, contrast=1.1, sat=0.9, flat=0.6), 512), 74),
+    'ground': lambda: (size(even(raw('brown_mud_dry', res='2k'), contrast=0.85, sat=0.8, flat=0.85), 1024), 78),
+    'groundN': lambda: (normal('brown_mud_dry', 1024, '2k', True), 72),
+    'grass': lambda: (size(even(raw('forrest_ground_01', res='2k'), contrast=0.85, sat=0.3, flat=0.8), 1024), 74),
+    'rock': lambda: (size(even(raw('rock_face_03'), contrast=0.9, sat=0.6, flat=0.6), 1024), 76),
+    'rockN': lambda: (normal('rock_face_03', 512), 80),
+    'plaster': lambda: (size(even(raw('concrete_wall_003'), mean=0.68, contrast=0.5, sat=0.6, flat=0.45), 1024), 76),
+    'plasterN': lambda: (normal('concrete_wall_003', 512), 82),
+    'brick': lambda: (size(pic(srgb(np.maximum(lin(raw('brick_wall_001')), 1e-4) * 1.15)), 512), 78),
+    'brickN': lambda: (normal('brick_wall_001', 512), 80),
+    'concrete': lambda: (size(even(raw('concrete_layers_02'), mean=0.5, contrast=1.1, sat=0.7, flat=0.3), 512), 80),
+    'concreteN': lambda: (normal('concrete_layers_02', 512), 82),
+    'metal': lambda: (size(even(raw('worn_corrugated_iron'), mean=0.58, contrast=0.75, sat=0.7, flat=0.5), 512), 80),
+    'metalN': lambda: (normal('worn_corrugated_iron', 512), 82),
+    'crate': lambda: (crate()[0], 80),
+    'crateN': lambda: (size(crate()[1], 256), 84),
+    'sandbag': lambda: (sandbags()[0], 78),
+    'sandbagN': lambda: (size(sandbags()[1], 256), 84),
+}
+
+
+def make(k):
+    im, q = WANT[k]()
+    f = io.BytesIO(); im.save(f, 'WEBP', quality=q, method=6, alpha_quality=80)
+    im.save(os.path.join(RAW, f'out_{k}.png'))
+    return k, im.size, f.getvalue()
+
+
 def main():
-    P = {}
-    P['ground'] = size(even(raw('brown_mud_dry', res='2k'), contrast=0.85, sat=0.8, flat=0.85), 1024), 78
-    P['groundN'] = normal('brown_mud_dry', 1024, '2k'), 72
-    P['grass'] = size(even(raw('forrest_ground_01', res='2k'), contrast=0.85, sat=0.3, flat=0.8), 1024), 74
-    P['rock'] = size(even(raw('rock_face_03'), contrast=0.9, sat=0.6, flat=0.6), 1024), 76
-    P['rockN'] = normal('rock_face_03', 512), 80
-    P['plaster'] = size(even(raw('concrete_wall_003'), mean=0.68, contrast=0.5, sat=0.6, flat=0.45), 1024), 76
-    P['plasterN'] = normal('concrete_wall_003', 512), 82
-    P['brick'] = size(pic(srgb(np.maximum(lin(raw('brick_wall_001')), 1e-4) * 1.15)), 512), 78
-    P['brickN'] = normal('brick_wall_001', 512), 80
-    P['concrete'] = size(even(raw('concrete_layers_02'), mean=0.5, contrast=1.1, sat=0.7, flat=0.3), 512), 80
-    P['concreteN'] = normal('concrete_layers_02', 512), 82
-    P['metal'] = size(even(raw('worn_corrugated_iron'), mean=0.58, contrast=0.75, sat=0.7, flat=0.5), 512), 80
-    P['metalN'] = normal('worn_corrugated_iron', 512), 82
-    a, b = crate(); P['crate'] = a, 80; P['crateN'] = size(b, 256), 84
-    a, b = sandbags(); P['sandbag'] = a, 78; P['sandbagN'] = size(b, 256), 84
     lines, total = [], 0
-    for k, (im, q) in P.items():
-        f = io.BytesIO(); im.save(f, 'WEBP', quality=q, method=6); d = f.getvalue(); total += len(d)
-        im.save(os.path.join(RAW, f'out_{k}.png')); print(k, im.size, len(d) // 1024, 'KB')
-        lines.append(f"  {k}: 'data:image/webp;base64,{base64.b64encode(d).decode()}',")
+    with multiprocessing.Pool() as pool:
+        for k, wh, d in pool.imap(make, WANT, 1):
+            print(k, wh, len(d) // 1024, 'KB'); total += len(d)
+            lines.append(f"  {k}: 'data:image/webp;base64,{base64.b64encode(d).decode()}',")
     open(OUT, 'w').write('// The surfaces the game is made of, photographed from real ones: earth, grass, rock, plaster, brick, concrete, iron,\n'
         '// planks and sacking. All from Poly Haven (polyhaven.com), free for any use (CC0). Made by tools/photos.py\nexport const PHOTOS = {\n' + '\n'.join(lines) + '\n};\n')
     print('total', total // 1024, 'KB')
 
 
-main()
+if __name__ == '__main__': main()

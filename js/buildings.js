@@ -320,7 +320,7 @@ export class Buildings {
   _buildMesh() {
     const geo = new THREE.BoxGeometry(1, 1, 1);
     const T = this.world.tex, wall = { map: T.plaster, normalMap: T.plasterN, normalScale: 1, scale: 0.33 };
-    this.mat = worldUVMaterial({ ...wall, brick: { map: T.brick, normalMap: T.brickN, noise: noiseTexture() } });
+    this.mat = worldUVMaterial(!this.world.hd ? wall : { ...wall, brick: { map: T.brick, normalMap: T.brickN, noise: noiseTexture() } });
     const mats = {
       main: this.mat, trim: worldUVMaterial(wall),
       // the glass reflects the sky and lets you see who is in the room

@@ -70,7 +70,8 @@ const made = await build({
 });
 
 // (only written when it changed, so an unchanged game isn't compiled again)
-if (!existsSync(join(out, 'game.js')) || !readFileSync(join(out, 'game.js')).equals(Buffer.from(made.outputFiles[0].contents))) writeFileSync(join(out, 'game.js'), made.outputFiles[0].contents);
+const game = Buffer.from(webp(made.outputFiles[0].text));
+if (!existsSync(join(out, 'game.js')) || !readFileSync(join(out, 'game.js')).equals(game)) writeFileSync(join(out, 'game.js'), game);
 cpSync(join(root, 'css/style.css'), join(files, 'css/style.css'));
 cpSync(join(here, 'assets/fonts'), join(files, 'fonts'), { recursive: true });
 if (existsSync(join(root, 'sounds'))) for (const f of readdirSync(join(root, 'sounds'))) if (!f.endsWith('.md')) cpSync(join(root, 'sounds', f), join(files, 'sounds', f), { recursive: true });
