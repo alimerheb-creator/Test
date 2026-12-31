@@ -461,7 +461,14 @@ export class UI {
         changed = true;
       } catch (err) { /* offline: keep the installed copy */ }
     }
-    if (!changed) return;
+    if (changed) await this._applyChanged();
+  }
+
+  // Mods that were installed or updated by themselves come into play at once on the main menu (on a fast computer
+  // they can be in before the menu is), otherwise when the MODS screen closes
+  async _applyChanged() {
+    const g = this.game;
+    while (g.state === 'loading') await new Promise((r) => setTimeout(r, 50));
     if (g.state === 'menu' && this.screens.mods.hidden) g.reloadMods();
     else this.modsDirty = true;
     this.renderBattles();
@@ -476,10 +483,7 @@ export class UI {
       if (m && m.enabled) continue;
       try { await this._ensureMod(id); changed = true; } catch (err) { /* not shipped with this copy of the game */ }
     }
-    if (!changed) return;
-    if (g.state === 'menu' && this.screens.mods.hidden) g.reloadMods();
-    else this.modsDirty = true;
-    this.renderBattles();
+    if (changed) await this._applyChanged();
   }
 
   _renderExamples() {
