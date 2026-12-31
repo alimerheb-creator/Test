@@ -31,7 +31,6 @@ jobs:
     timeout-minutes: 170
     env:
       LIBS: ${{ github.workspace }}/native/build/libs
-      CCACHE: ccache
       CCACHE_DIR: ${{ github.workspace }}/native/build/ccache
       CCACHE_COMPILERCHECK: content
       CCACHE_MAXSIZE: 1G
@@ -43,7 +42,13 @@ jobs:
       - name: Tools
         run: |
           npm install --no-audit --no-fund
-          for t in ninja cmake ccache; do command -v $t || brew install $t; done
+          for t in ninja cmake; do command -v $t || brew install $t; done
+          # (ready-made: Homebrew builds it from source on these Macs, which takes longer than the game. Without it the
+          # app is still built, only slower)
+          curl -fsSL -m 60 -o "$RUNNER_TEMP/ccache.tgz" https://github.com/ccache/ccache/releases/download/v4.10.2/ccache-4.10.2-darwin.tar.gz \
+            && echo "d90514fff15943a8607e84e3f42d45f823915a92f99984f3fc88202f6295d1e8  $RUNNER_TEMP/ccache.tgz" | shasum -a 256 -c \
+            && tar xzf "$RUNNER_TEMP/ccache.tgz" -C "$RUNNER_TEMP" && "$RUNNER_TEMP/ccache-4.10.2-darwin/ccache" --version | head -1 \
+            && echo "CCACHE=$RUNNER_TEMP/ccache-4.10.2-darwin/ccache" >> "$GITHUB_ENV" || echo "no ccache"
           python3 -m pip install --break-system-packages pillow
           xcodebuild -version
       - uses: actions/cache/restore@v4
@@ -78,7 +83,7 @@ jobs:
           . native/build/libs/env.sh
           { node native/build.mjs $KIND $([ $KIND = ios ] || echo --quick) && bash native/ios/build-ipa.sh $KIND; } 2>&1 | tee native/ios/test/build-$KIND.txt | grep -v '^\['
           rm native/ios/test/build-$KIND.txt
-          ccache -s | head -8
+          [ -z "$CCACHE" ] || $CCACHE -s
       - uses: actions/cache/save@v4
         if: always()
         with:
