@@ -1,0 +1,390 @@
+-- The C compiler identification is AppleClang 17.0.0.17000013
+-- The CXX compiler identification is AppleClang 17.0.0.17000013
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Performing Test CXX_SUPPORTS_MISSING_FIELD_INITIALIZERS_FLAG
+-- Performing Test CXX_SUPPORTS_MISSING_FIELD_INITIALIZERS_FLAG - Success
+-- Performing Test DEPRECATED_COPY_FLAG
+-- Performing Test DEPRECATED_COPY_FLAG - Success
+-- Performing Test CXX_SUPPORTS_CLASS_MEMACCESS_FLAG
+-- Performing Test CXX_SUPPORTS_CLASS_MEMACCESS_FLAG - Failed
+-- Performing Test CXX_SUPPORTS_NOEXCEPT_TYPE_FLAG
+-- Performing Test CXX_SUPPORTS_NOEXCEPT_TYPE_FLAG - Success
+-- Performing Test CXX_WONT_WARN_ON_FINAL_NONVIRTUALDTOR
+-- Performing Test CXX_WONT_WARN_ON_FINAL_NONVIRTUALDTOR - Success
+-- Performing Test C_SUPPORTS_DELETE_NON_VIRTUAL_DTOR_FLAG
+-- Performing Test C_SUPPORTS_DELETE_NON_VIRTUAL_DTOR_FLAG - Success
+-- Performing Test CXX_SUPPORTS_DELETE_NON_VIRTUAL_DTOR_FLAG
+-- Performing Test CXX_SUPPORTS_DELETE_NON_VIRTUAL_DTOR_FLAG - Success
+-- Performing Test C_SUPPORTS_FP_CONTRACT_FLAG
+-- Performing Test C_SUPPORTS_FP_CONTRACT_FLAG - Success
+-- Performing Test CXX_SUPPORTS_FP_CONTRACT_FLAG
+-- Performing Test CXX_SUPPORTS_FP_CONTRACT_FLAG - Success
+-- Performing Test RANGE_ANALYSIS_FLAG
+-- Performing Test RANGE_ANALYSIS_FLAG - Success
+-- Found Python: /Library/Frameworks/Python.framework/Versions/3.15/bin/python3.15 (found version "3.15.3") found components: Interpreter
+-- Performing Test HAVE_COMPUTED_GOTO
+-- Performing Test HAVE_COMPUTED_GOTO - Success
+-- Performing Test HAVE_GC_SECTIONS
+-- Performing Test HAVE_GC_SECTIONS - Failed
+-- Performing Test HAVE_DEAD_STRIP
+-- Performing Test HAVE_DEAD_STRIP - Success
+-- Performing Test HAVE_ICF
+-- Performing Test HAVE_ICF - Failed
+-- Looking for dlfcn.h
+-- Looking for dlfcn.h - found
+-- Looking for errno.h
+-- Looking for errno.h - found
+-- Looking for fcntl.h
+-- Looking for fcntl.h - found
+-- Looking for link.h
+-- Looking for link.h - not found
+-- Looking for malloc.h
+-- Looking for malloc.h - not found
+-- Looking for malloc/malloc.h
+-- Looking for malloc/malloc.h - found
+-- Looking for pthread.h
+-- Looking for pthread.h - found
+-- Looking for signal.h
+-- Looking for signal.h - found
+-- Looking for sys/ioctl.h
+-- Looking for sys/ioctl.h - found
+-- Looking for sys/mman.h
+-- Looking for sys/mman.h - found
+-- Looking for sys/param.h
+-- Looking for sys/param.h - found
+-- Looking for sys/resource.h
+-- Looking for sys/resource.h - found
+-- Looking for sys/stat.h
+-- Looking for sys/stat.h - found
+-- Looking for sys/time.h
+-- Looking for sys/time.h - found
+-- Looking for sys/types.h
+-- Looking for sys/types.h - found
+-- Looking for termios.h
+-- Looking for termios.h - found
+-- Looking for unistd.h
+-- Looking for unistd.h - found
+-- Looking for valgrind/valgrind.h
+-- Looking for valgrind/valgrind.h - not found
+-- Looking for zlib.h
+-- Looking for zlib.h - found
+-- Looking for fenv.h
+-- Looking for fenv.h - found
+-- Looking for FE_ALL_EXCEPT
+-- Looking for FE_ALL_EXCEPT - found
+-- Looking for FE_INEXACT
+-- Looking for FE_INEXACT - found
+-- Looking for mach/mach.h
+-- Looking for mach/mach.h - found
+-- Looking for histedit.h
+-- Looking for histedit.h - found
+-- Looking for CrashReporterClient.h
+-- Looking for CrashReporterClient.h - not found
+-- Performing Test HAVE_CRASHREPORTER_INFO
+-- Performing Test HAVE_CRASHREPORTER_INFO - Success
+-- Looking for pthread_create in pthread
+-- Looking for pthread_create in pthread - found
+-- Looking for pthread_getspecific in pthread
+-- Looking for pthread_getspecific in pthread - found
+-- Looking for pthread_rwlock_init in pthread
+-- Looking for pthread_rwlock_init in pthread - found
+-- Looking for pthread_mutex_lock in pthread
+-- Looking for pthread_mutex_lock in pthread - found
+-- Looking for dlopen in dl
+-- Looking for dlopen in dl - found
+-- Looking for clock_gettime in rt
+-- Looking for clock_gettime in rt - not found
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Looking for xar_open in xar
+-- Looking for xar_open in xar - found
+-- Looking for arc4random
+-- Looking for arc4random - found
+-- Looking for backtrace
+-- Looking for backtrace - found
+-- backtrace facility detected in default set of libraries
+-- Found Backtrace: /Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include
+-- Performing Test C_SUPPORTS_WERROR_UNGUARDED_AVAILABILITY_NEW
+-- Performing Test C_SUPPORTS_WERROR_UNGUARDED_AVAILABILITY_NEW - Success
+-- Looking for _Unwind_Backtrace
+-- Looking for _Unwind_Backtrace - found
+-- Looking for getpagesize
+-- Looking for getpagesize - found
+-- Looking for sysconf
+-- Looking for sysconf - found
+-- Looking for getrusage
+-- Looking for getrusage - found
+-- Looking for setrlimit
+-- Looking for setrlimit - found
+-- Looking for isatty
+-- Looking for isatty - found
+-- Looking for futimens
+-- Looking for futimens - found
+-- Looking for futimes
+-- Looking for futimes - found
+-- Looking for posix_fallocate
+-- Looking for posix_fallocate - not found
+-- Looking for lseek64
+-- Looking for lseek64 - not found
+-- Looking for mallctl
+-- Looking for mallctl - not found
+-- Looking for mallinfo
+-- Looking for mallinfo - not found
+-- Looking for malloc_zone_statistics
+-- Looking for malloc_zone_statistics - found
+-- Looking for getrlimit
+-- Looking for getrlimit - found
+-- Looking for posix_spawn
+-- Looking for posix_spawn - found
+-- Looking for pread
+-- Looking for pread - found
+-- Looking for realpath
+-- Looking for realpath - found
+-- Looking for sbrk
+-- Looking for sbrk - found
+-- Looking for strerror
+-- Looking for strerror - found
+-- Looking for strerror_r
+-- Looking for strerror_r - found
+-- Looking for strerror_s
+-- Looking for strerror_s - not found
+-- Looking for setenv
+-- Looking for setenv - found
+-- Looking for dlopen
+-- Looking for dlopen - found
+-- Looking for dladdr
+-- Looking for dladdr - found
+-- Looking for __GLIBC__
+-- Looking for __GLIBC__ - not found
+-- Looking for sched_getaffinity
+-- Looking for sched_getaffinity - not found
+-- Looking for CPU_COUNT
+-- Looking for CPU_COUNT - not found
+-- Looking for pthread_getname_np
+-- Looking for pthread_getname_np - found
+-- Looking for pthread_setname_np
+-- Looking for pthread_setname_np - found
+-- Performing Test HAVE_CXX_ATOMICS_WITHOUT_LIB
+-- Performing Test HAVE_CXX_ATOMICS_WITHOUT_LIB - Success
+-- Performing Test HAVE_CXX_ATOMICS64_WITHOUT_LIB
+-- Performing Test HAVE_CXX_ATOMICS64_WITHOUT_LIB - Success
+-- Performing Test LLVM_HAS_ATOMICS
+-- Performing Test LLVM_HAS_ATOMICS - Success
+-- Performing Test SUPPORTS_NO_PIE_FLAG
+-- Performing Test SUPPORTS_NO_PIE_FLAG - Success
+-- Performing Test SUPPORTS_VARIADIC_MACROS_FLAG
+-- Performing Test SUPPORTS_VARIADIC_MACROS_FLAG - Success
+-- Performing Test SUPPORTS_GNU_ZERO_VARIADIC_MACRO_ARGUMENTS_FLAG
+-- Performing Test SUPPORTS_GNU_ZERO_VARIADIC_MACRO_ARGUMENTS_FLAG - Success
+-- Threads enabled.
+-- Doxygen disabled.
+-- Go bindings disabled.
+-- Found ld64 - /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld
+-- Could NOT find Python module pygments
+-- Could NOT find Python module pygments.lexers.c_cpp
+-- Could NOT find Python module yaml
+-- Boost.Context: architecture x86_64, binary format mach-o, ABI sysv, assembler gas, suffix .S, implementation fcontext
+-- The ASM compiler identification is AppleClang
+-- Found assembler: /usr/bin/cc
+-- Looking for readline
+-- Looking for readline - found
+-- Configuring done (44.0s)
+-- Generating done (2.3s)
+-- Build files have been written to: /Users/runner/work/Test/Test/native/build/libs/host
+ninja: Entering directory `/Users/runner/work/Test/Test/native/build/libs/host'
+[1/445] Generating TypedLib.js
+[2/445] Building ASM object external/boost/boost_1_86_0/libs/context/CMakeFiles/boost_context_obj.dir/src/asm/make_apple.S.o
+[3/445] Building ASM object external/boost/boost_1_86_0/libs/context/CMakeFiles/boost_context_obj.dir/src/asm/jump_apple.S.o
+[4/445] Building ASM object external/boost/boost_1_86_0/libs/context/CMakeFiles/boost_context_obj.dir/src/asm/ontop_apple.S.o
+[5/445] Generating TypedLanguage.inc
+[6/445] Generating TypedLib.inc
+[7/445] Building C object external/dtoa/CMakeFiles/dtoa_obj.dir/g_fmt.c.o
+[8/445] Building C object external/dtoa/CMakeFiles/dtoa_obj.dir/dtoa.c.o
+[9/445] Building CXX object external/boost/boost_1_86_0/libs/context/CMakeFiles/boost_context_obj.dir/src/posix/stack_traits.cpp.o
+[10/445] Building CXX object external/dtoa/CMakeFiles/dtoa_obj.dir/locks.cpp.o
+[11/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/circular_raw_ostream.cpp.o
+[12/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/ConvertUTF.cpp.o
+[13/445] Building C object external/zip/CMakeFiles/zip_obj.dir/src/zip.c.o
+[14/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/ConvertUTFWrapper.cpp.o
+[15/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Errno.cpp.o
+[16/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Debug.cpp.o
+[17/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/APFloat.cpp.o
+[18/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/APInt.cpp.o
+[19/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/ErrorHandling.cpp.o
+[20/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/FoldingSet.cpp.o
+[21/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Error.cpp.o
+[22/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/CommandLine.cpp.o
+[23/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/FormatVariadic.cpp.o
+[24/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Hashing.cpp.o
+[25/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/FileCheck.cpp.o
+[26/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/GraphWriter.cpp.o
+[27/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/InitLLVM.cpp.o
+[28/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Host.cpp.o
+[29/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/LineIterator.cpp.o
+[30/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/ManagedStatic.cpp.o
+[31/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Locale.cpp.o
+[32/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/MD5.cpp.o
+[33/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Memory.cpp.o
+[34/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/JSON.cpp.o
+[35/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Mutex.cpp.o
+[36/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/NativeFormatting.cpp.o
+[37/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/MemoryBuffer.cpp.o
+[38/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/PrettyStackTrace.cpp.o
+[39/445] Building C object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/regcomp.c.o
+[40/445] Building C object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/regerror.c.o
+[41/445] Building C object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/regfree.c.o
+[42/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/raw_os_ostream.cpp.o
+[43/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Process.cpp.o
+[44/445] Building C object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/regstrlcpy.c.o
+[45/445] Building C object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/regexec.c.o
+[46/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/raw_ostream.cpp.o
+[47/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Program.cpp.o
+[48/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Path.cpp.o
+[49/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Regex.cpp.o
+[50/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/SmallVector.cpp.o
+[51/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/SmallPtrSet.cpp.o
+[52/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/SHA1.cpp.o
+[53/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/StringExtras.cpp.o
+[54/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Signals.cpp.o
+[55/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/StringMap.cpp.o
+[56/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/StringRef.cpp.o
+[57/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Statistic.cpp.o
+[58/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/SourceMgr.cpp.o
+[59/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/StringSaver.cpp.o
+[60/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Threading.cpp.o
+[61/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/TargetParser.cpp.o
+[62/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Valgrind.cpp.o
+[63/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Watchdog.cpp.o
+[64/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/ToolOutputFile.cpp.o
+[65/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Twine.cpp.o
+[66/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Triple.cpp.o
+[67/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Unicode.cpp.o
+[68/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/WithColor.cpp.o
+[69/445] Building CXX object external/llvh/lib/Demangle/CMakeFiles/LLVHDemangle_obj.dir/MicrosoftDemangleNodes.cpp.o
+[70/445] Building CXX object external/llvh/lib/Support/CMakeFiles/LLVHSupport_obj.dir/Timer.cpp.o
+[71/445] Building CXX object external/llvh/lib/Demangle/CMakeFiles/LLVHDemangle_obj.dir/MicrosoftDemangle.cpp.o
+[72/445] Linking CXX static library external/boost/boost_1_86_0/libs/context/libboost_context.a
+[73/445] Building CXX object external/llvh/lib/Demangle/CMakeFiles/LLVHDemangle_obj.dir/ItaniumDemangle.cpp.o
+[74/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/PassManager/PassManager.cpp.o
+[75/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/PassManager/Pipeline.cpp.o
+[76/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/SimplifyCFG.cpp.o
+[77/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/CSE.cpp.o
+[78/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/CodeMotion.cpp.o
+[79/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/DCE.cpp.o
+[80/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/MetroRequireOpt.cpp.o
+[81/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/ConvertToBits32.cpp.o
+[82/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/LowerGeneratorFunction.cpp.o
+[83/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/Mem2Reg.cpp.o
+[84/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/SimpleMem2Reg.cpp.o
+[85/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/FrameLoadStoreOpts.cpp.o
+[86/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/ScopeElimination.cpp.o
+[87/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/LowerBuiltinCalls.cpp.o
+[88/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/ScopeHoisting.cpp.o
+[89/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/SimpleStackPromotion.cpp.o
+[90/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/TypeInference.cpp.o
+[91/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/ObjectStackPromotion.cpp.o
+[92/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/ObjectMergeNewStores.cpp.o
+[93/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/InstSimplify.cpp.o
+[94/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/Auditor.cpp.o
+[95/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/ResolveStaticRequire.cpp.o
+[96/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/FuncSigOpts.cpp.o
+[97/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/Utils.cpp.o
+[98/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/FunctionAnalysis.cpp.o
+[99/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/InstructionEscapeAnalysis.cpp.o
+[100/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/Inlining.cpp.o
+[101/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/PrivateBrandCheckDedup.cpp.o
+[102/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/TDZDedup.cpp.o
+[103/445] Building CXX object lib/CMakeFiles/hermesOptimizer_obj.dir/Optimizer/Scalar/StripDebugInsts.cpp.o
+[104/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IRGen/IRGen.cpp.o
+[105/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IRGen/ESTreeIRGen-integers.cpp.o
+[106/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IRGen/ESTreeIRGen.cpp.o
+[107/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IRGen/ESTreeIRGen-expr.cpp.o
+[108/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IRGen/ESTreeIRGen-except.cpp.o
+[109/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IRGen/ESTreeIRGen-func.cpp.o
+[110/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IRGen/ESTreeIRGen-stmt.cpp.o
+[111/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IRGen/FlowTypeLowering.cpp.o
+[112/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IRGen/ESTreeIRGen-typed-class.cpp.o
+[113/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IR/TypeContextSubtype.cpp.o
+[114/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IR/Analysis.cpp.o
+[115/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IRGen/ESTreeIRGen-legacy-class.cpp.o
+[116/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IR/TypeContext.cpp.o
+[117/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IR/IREval.cpp.o
+[118/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IR/IR.cpp.o
+[119/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IR/IRHash.cpp.o
+[120/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IR/IRBuilder.cpp.o
+[121/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IR/IRVerifier.cpp.o
+[122/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IR/CFG.cpp.o
+[123/445] Building CXX object lib/FrontEndDefs/CMakeFiles/hermesFrontEndDefs_obj.dir/Builtins.cpp.o
+[124/445] Building CXX object lib/Inst/CMakeFiles/hermesInst_obj.dir/InstDecode2.cpp.o
+[125/445] Building CXX object lib/Inst/CMakeFiles/hermesInst_obj.dir/InstDecode.cpp.o
+[126/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IR/IRUtils.cpp.o
+[127/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/IR/Instrs.cpp.o
+[128/445] Building CXX object lib/ADT/CMakeFiles/hermesADT_obj.dir/CompactArray.cpp.o
+[129/445] Building CXX object lib/CMakeFiles/hermesFrontend_obj.dir/Utils/Dumper.cpp.o
+[130/445] Building CXX object lib/AST/CMakeFiles/hermesAST_obj.dir/ASTUtils.cpp.o
+[131/445] Building CXX object lib/AST/CMakeFiles/hermesAST_obj.dir/ESTree.cpp.o
+[132/445] Building CXX object lib/AST/CMakeFiles/hermesAST_obj.dir/AsyncGenerator.cpp.o
+[133/445] Building CXX object lib/AST/CMakeFiles/hermesAST_obj.dir/CommonJS.cpp.o
+[134/445] Building CXX object lib/AST/CMakeFiles/hermesAST_obj.dir/ESTreeJSONDumper.cpp.o
+[135/445] Building CXX object lib/AST/CMakeFiles/hermesAST_obj.dir/ASTBuilder.cpp.o
+[136/445] Building CXX object lib/AST/CMakeFiles/hermesAST_obj.dir/TransformAST.cpp.o
+[137/445] Building CXX object lib/AST/CMakeFiles/hermesAST_obj.dir/StripTS.cpp.o
+[138/445] Building CXX object lib/AST/CMakeFiles/hermesAST_obj.dir/NativeContext.cpp.o
+[139/445] Building CXX object lib/AST/CMakeFiles/hermesAST_obj.dir/TransformDecorate.cpp.o
+[140/445] Building CXX object lib/AST/CMakeFiles/hermesAST_obj.dir/TS2Flow.cpp.o
+[141/445] Building CXX object lib/AST/CMakeFiles/hermesAST_obj.dir/Context.cpp.o
+[142/445] Building CXX object lib/AST2JS/CMakeFiles/hermesAST2JS_obj.dir/AST2JS.cpp.o
+[143/445] Building CXX object lib/Parser/CMakeFiles/hermesParser_obj.dir/JSONParser.cpp.o
+[144/445] Building CXX object lib/Parser/CMakeFiles/hermesParser_obj.dir/JSLexer.cpp.o
+[145/445] Building CXX object lib/Parser/CMakeFiles/hermesParser_obj.dir/JSParser.cpp.o
+[146/445] Building CXX object lib/Parser/CMakeFiles/hermesParser_obj.dir/JSParserImpl-jsx.cpp.o
+[147/445] Building CXX object lib/Parser/CMakeFiles/hermesParser_obj.dir/JSParserImpl-flow.cpp.o
+[148/445] Building CXX object lib/Parser/CMakeFiles/hermesParser_obj.dir/FlowHelpers.cpp.o
+[149/445] Building CXX object lib/Parser/CMakeFiles/hermesParser_obj.dir/JSParserImpl-ts.cpp.o
+[150/445] Building CXX object lib/Parser/CMakeFiles/hermesParser_obj.dir/rust-api.cpp.o
+[151/445] Building CXX object lib/SourceMap/CMakeFiles/hermesSourceMap_obj.dir/c-api.cpp.o
+[152/445] Building CXX object lib/SourceMap/CMakeFiles/hermesSourceMap_obj.dir/SourceMap.cpp.o
+[153/445] Building CXX object lib/Parser/CMakeFiles/hermesParser_obj.dir/JSParserImpl.cpp.o
+[154/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/Base64.cpp.o
+[155/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/Base64vlq.cpp.o
+[156/445] Building CXX object lib/SourceMap/CMakeFiles/hermesSourceMap_obj.dir/SourceMapGenerator.cpp.o
+[157/445] Building CXX object lib/SourceMap/CMakeFiles/hermesSourceMap_obj.dir/SourceMapParser.cpp.o
+[158/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/CheckedMalloc.cpp.o
+[159/445] Building CXX object lib/SourceMap/CMakeFiles/hermesSourceMap_obj.dir/SourceMapTranslator.cpp.o
+[160/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/FastDoubleToDecimal.cpp.o
+[161/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/Conversions.cpp.o
+[162/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/ErrorHandling.cpp.o
+[163/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/FastArraySearch.cpp.o
+[164/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/OSCompatEmscripten.cpp.o
+[165/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/BigIntSupport.cpp.o
+[166/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/OSCompatWindows.cpp.o
+[167/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/MD5.cpp.o
+[168/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/JSONEmitter.cpp.o
+[169/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/OSCompatCommon.cpp.o
+[170/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/FastStrToDouble.cpp.o
+[171/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/PerfSection.cpp.o
+[172/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/PageAccessTrackerPosix.cpp.o
+[173/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/OSCompatPosix.cpp.o
+[174/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/SemaphorePosix.cpp.o
+[175/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/SNPrintfBuf.cpp.o
+[176/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/SHA1.cpp.o
+[177/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/StackExecutor.cpp.o
+[178/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/StackOverflowGuard.cpp.o
+[179/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/SerialExecutor.cpp.o
+[180/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/StringTable.cpp.o
+[181/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/UTF8.cpp.o
+[182/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/LEB128.cpp.o
+[183/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/UTF16Stream.cpp.o
+[184/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/SimpleDiagHandler.cpp.o
+[185/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/SourceErrorManager.cpp.o
+[186/445] Building CXX object lib/Support/CMakeFiles/hermesSupport_obj.dir/MemorySizeParser.cpp.o
