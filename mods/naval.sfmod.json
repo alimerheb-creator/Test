@@ -2,7 +2,7 @@
   "format": "sixthfront-mod",
   "id": "naval",
   "name": "Naval",
-  "version": "1.11",
+  "version": "1.12",
   "author": "Sixth Front",
   "description": "A battle type: pick NAVAL on the main menu, then a map (Sapphire Strait, Iron Harbor, Arctic Passage, North Sea) and a mode (Conquest, Fleet Battle, Strike). Everyone commands a warship: battleships (Iowa / Sovetsky Soyuz), cruisers (Ticonderoga / Slava), destroyers (Arleigh Burke / Sovremenny), frigates (Constellation / Grigorovich), corvettes (Freedom LCS / Buyan-M), patrol boats and attack submarines (Virginia / Yasen: Z dives to periscope depth and deep, SHIFT comes up, hold AIM for the periscope; under water only sonar finds her, and the escorts hunt her with anti-submarine rockets). Guns elevate by themselves to land where you aim (G switches HE and AP shells), missiles need a lock, torpedoes run straight. Hits start fires, flood compartments and knock out the engine, the rudder or the guns: R calls the damage control party. The bigger ships carry Phalanx CIWS guns that shoot down incoming missiles with a roar of tracers. Matchmaking: the bots sail only the classes within one rank of your best ship (a patrol boat captain meets patrol boats and corvettes). Every ship has decoy launchers (SPACE, or DECOY on a phone) that pull incoming missiles away and a smoke screen (V, or SMOKE) to hide in: no missile locks on you in it. Missiles also miss sometimes, more often against small, fast boats.",
   "battle": {
@@ -73,6 +73,9 @@
       "blurb": "Fast and fragile. A 30 mm autocannon and two forward torpedoes: get in close, launch, get out."
     },
     "assault": {
+      "hidden": true
+    },
+    "breacher": {
       "hidden": true
     },
     "corvette": {

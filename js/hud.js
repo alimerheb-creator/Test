@@ -16,6 +16,9 @@ function teamColor(team, viewer) {
   return team === viewer ? COL.friend : COL.enemy;
 }
 
+// a class in three letters (ASSAULT's first three spell something else)
+const shortClass = (name) => { const t = name.slice(0, 3).toUpperCase(); return t === 'ASS' ? 'ASLT' : t; };
+
 export class HUD {
   constructor(game) {
     this.game = game;
@@ -572,7 +575,7 @@ export class HUD {
     const mates = g.soldiers.filter((s) => s.team === P.team && s.squad === P.squad);
     this._set('sqn', this.el.squadName, `SQUAD ${SQUAD_NAMES[P.squad] || ''}`);
     const html = mates.map((s) => {
-      const st = s.state === 'alive' ? (s.vehicle ? s.vehicle.label || (s.vehicle.isAircraft ? 'AIR' : 'TANK') : s.classId.slice(0, 3).toUpperCase()) : s.state === 'downed' ? 'DOWN' : 'KIA';
+      const st = s.state === 'alive' ? (s.vehicle ? s.vehicle.label || (s.vehicle.isAircraft ? 'AIR' : 'TANK') : shortClass(s.classId)) : s.state === 'downed' ? 'DOWN' : 'KIA';
       const cls = s === P ? 'me' : s.state !== 'alive' ? 'out' : '';
       return `<li class="${cls}"><span>${esc(s === P ? g.settings.playerName : s.name)}</span><em>${st}</em></li>`;
     }).join('');
@@ -586,7 +589,7 @@ export class HUD {
       const rows = list.map((s, i) => {
         const me = s === P ? ' class="me"' : s.team === P.team && s.squad === P.squad ? ' class="sq"' : '';
         const st = s.state === 'alive' ? '' : s.state === 'downed' ? '✚' : '✕';
-        return `<tr${me}><td>${i + 1}</td><td>${esc(s === P ? g.settings.playerName : s.name)} <i>${st}</i></td><td>${esc(s.cls.name.slice(0, 3))}</td><td>${s.stats.score}</td><td>${s.stats.kills}</td><td>${s.stats.deaths}</td><td>${s.stats.assists}</td></tr>`;
+        return `<tr${me}><td>${i + 1}</td><td>${esc(s === P ? g.settings.playerName : s.name)} <i>${st}</i></td><td>${esc(shortClass(s.cls.name))}</td><td>${s.stats.score}</td><td>${s.stats.kills}</td><td>${s.stats.deaths}</td><td>${s.stats.assists}</td></tr>`;
       }).join('');
       const tk = Math.ceil(g.mode.tickets[t]);
       return `<div class="sb-team t${t === P.team ? 'f' : 'e'}"><h3><span>${esc(TEAMS[t].name)}</span><b>${tk}</b></h3>
