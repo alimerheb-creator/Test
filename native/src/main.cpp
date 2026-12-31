@@ -712,7 +712,7 @@ int main(int, char **) {
   // the loading screen, before the game's long first steps
   drawPage(app::now());
   SDL_GL_SwapWindow(app::window);
-  phone::ready();
+  int shown = 0;
   while (!app::quitting) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) event(e);
@@ -728,6 +728,8 @@ int main(int, char **) {
     if (!locked && !phone::on) hover();
     double c = app::now();
     SDL_GL_SwapWindow(app::window);
+    // (Android drops the first pictures while it is still sizing the screen: its title stays up until the second)
+    if (shown < 2 && ++shown == 2) phone::ready();
     if (!dirty.empty() && app::now() - dirtyAt > 1000) flushSaves();
     scr += b - a; pnt += c - b; frames++;
     if (stats && c - said > 2000) { app::log("%.0f frames a second: game %.1f ms, page %.1f ms", frames * 1000 / (c - said), scr / frames, pnt / frames); said = c; scr = pnt = 0; frames = 0; }
