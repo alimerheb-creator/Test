@@ -1,4 +1,5 @@
 // WebGL 2 for the converted game, on the computer's own OpenGL.
+#include <unordered_set>
 #include <SDL.h>
 #include <algorithm>
 #include <set>
@@ -137,14 +138,22 @@ template <auto M> static Ret drawing(void *ctx, vm::Runtime &rt) {
   return Bind<M>::fn(ctx, rt);
 }
 
+// three.js tells objects apart by what it's given here. In a browser that's an object; here it's the driver's number,
+// and drivers hand out a deleted one's number again, which three.js would take for the old object, still in place.
+// So a number that comes round again is put aside, and the next one taken.
+static GLuint fresh(void(GLAPI_CALL *gen)(GLsizei, GLuint *), std::unordered_set<GLuint> &had) {
+  GLuint x = 0;
+  do gen(1, &x); while (x && !had.insert(x).second);
+  return x;
+}
 #define GEN(what, Gen, Del) \
-  FN(create##what) { BEGIN; GLuint x = 0; gl.Gen(1, &x); return num(x); } \
+  FN(create##what) { BEGIN; static std::unordered_set<GLuint> had; return num(fresh(gl.Gen, had)); } \
   FN(delete##what) { BEGIN; GLuint x = (GLuint)a.i64(0); if (x) gl.Del(1, &x); return undef(); }
 GEN(Buffer, GenBuffers, DeleteBuffers)
 GEN(Texture, GenTextures, DeleteTextures)
 GEN(Renderbuffer, GenRenderbuffers, DeleteRenderbuffers)
 GEN(VertexArray, GenVertexArrays, DeleteVertexArrays)
-FN(createFramebuffer) { BEGIN; GLuint x = 0; gl.GenFramebuffers(1, &x); return num(x); }
+FN(createFramebuffer) { BEGIN; static std::unordered_set<GLuint> had; return num(fresh(gl.GenFramebuffers, had)); }
 FN(deleteFramebuffer) {
   BEGIN;
   GLuint x = (GLuint)a.i64(0), own = c.samples ? c.msfbo : c.fbo;
@@ -341,6 +350,44 @@ static const uint8_t *prepared(GLCanvas &c, const uint8_t *p, size_t n, int w, i
   return flipBuf.data();
 }
 // (target, level, internal format, w, h, border, format, type, pixels or null, offset in the array)
+// A browser hands out new buffers and pictures already cleaned (depth all the way back, everything else 0), and
+// three.js counts on it: it makes its light map without clearing first. Drivers give whatever was in the memory.
+static void clean(GLCanvas &c, GLenum fmt, bool picture, GLenum face) {
+  bool depth = false, sten = false;
+  switch (fmt) {
+    case GLC::DEPTH_COMPONENT: case GLC::DEPTH_COMPONENT16: case GLC::DEPTH_COMPONENT24: case GLC::DEPTH_COMPONENT32F: depth = true; break;
+    case GLC::DEPTH_STENCIL: case GLC::DEPTH24_STENCIL8: case GLC::DEPTH32F_STENCIL8: depth = sten = true; break;
+    case GLC::STENCIL_INDEX8: sten = true; break;
+    default: break;
+  }
+  GLint name = 0, sc = 0, dm = 0, sm = 0, cm[4] = {1, 1, 1, 1};
+  gl.GetIntegerv(!picture ? GLC::RENDERBUFFER_BINDING : face == GLC::TEXTURE_2D ? GLC::TEXTURE_BINDING_2D : GLC::TEXTURE_BINDING_CUBE_MAP, &name);
+  if (!name) return;
+  gl.GetIntegerv(GLC::SCISSOR_TEST, &sc); gl.GetIntegerv(GLC::DEPTH_WRITEMASK, &dm); gl.GetIntegerv(GLC::STENCIL_WRITEMASK, &sm); gl.GetIntegerv(GLC::COLOR_WRITEMASK, cm);
+  GLuint f = 0;
+  gl.GenFramebuffers(1, &f);
+  gl.BindFramebuffer(GLC::DRAW_FRAMEBUFFER, f);
+  GLenum at = depth && sten ? GLC::DEPTH_STENCIL_ATTACHMENT : depth ? GLC::DEPTH_ATTACHMENT : sten ? GLC::STENCIL_ATTACHMENT : GLC::COLOR_ATTACHMENT0;
+  if (picture) gl.FramebufferTexture2D(GLC::DRAW_FRAMEBUFFER, at, face, (GLuint)name, 0); else gl.FramebufferRenderbuffer(GLC::DRAW_FRAMEBUFFER, at, GLC::RENDERBUFFER, (GLuint)name);
+  GLenum none = GLC::NONE;
+  if (depth || sten) gl.DrawBuffers(1, &none);
+  if (gl.CheckFramebufferStatus(GLC::DRAW_FRAMEBUFFER) == GLC::FRAMEBUFFER_COMPLETE) {
+    static const GLfloat one = 1, zero[4] = {0, 0, 0, 0};
+    static const GLint nil = 0;
+    if (sc) gl.Disable(GLC::SCISSOR_TEST);
+    gl.DepthMask(1); gl.StencilMask(~0u); gl.ColorMask(1, 1, 1, 1);
+    if (depth) gl.ClearBufferfv(GLC::DEPTH, 0, &one);
+    if (sten) gl.ClearBufferiv(GLC::STENCIL, 0, &nil);
+    if (!depth && !sten) gl.ClearBufferfv(GLC::COLOR, 0, zero);
+    gl.DepthMask((GLboolean)dm); gl.StencilMask((GLuint)sm); gl.ColorMask((GLboolean)cm[0], (GLboolean)cm[1], (GLboolean)cm[2], (GLboolean)cm[3]);
+    if (sc) gl.Enable(GLC::SCISSOR_TEST);
+  }
+  gl.BindFramebuffer(GLC::DRAW_FRAMEBUFFER, c.drawFbo ? c.drawFbo : c.samples ? c.msfbo : c.fbo);
+  gl.DeleteFramebuffers(1, &f);
+}
+static bool whole(GLenum f) { return f == GLC::RED_INTEGER || f == GLC::RG_INTEGER || f == GLC::RGB_INTEGER || f == GLC::RGBA_INTEGER; }  // (cleared with other calls: left alone)
+FN(renderbufferStorage) { BEGIN; GLenum f = (GLenum)a.i64(1); gl.RenderbufferStorage((GLenum)a.i64(0), f, a.i(2), a.i(3)); clean(c, f, false, 0); return undef(); }
+FN(renderbufferStorageMultisample) { BEGIN; GLenum f = (GLenum)a.i64(2); gl.RenderbufferStorageMultisample((GLenum)a.i64(0), a.i(1), f, a.i(3), a.i(4)); clean(c, f, false, 0); return undef(); }
 FN(texImage2D) {
   BEGIN;
   Bytes b = a.bytes(8);
@@ -349,6 +396,7 @@ FN(texImage2D) {
   GLenum f = (GLenum)a.i64(6), t = (GLenum)a.i64(7);
   const uint8_t *p = b ? prepared(c, b.p + off, b.n - off, w, h, f, t, c.flipY) : nullptr;
   gl.TexImage2D((GLenum)a.i64(0), a.i(1), a.i(2), w, h, 0, f, t, p);
+  if (!p && !a.i(1) && w > 0 && h > 0 && !whole(f)) clean(c, f, true, (GLenum)a.i64(0));
   return undef();
 }
 FN(texSubImage2D) {
@@ -485,15 +533,15 @@ static Ret glOpen(void *, vm::Runtime &rt) {
   P(depthFunc, DepthFunc) P(depthMask, DepthMask) P(disable, Disable) P(disableVertexAttribArray, DisableVertexAttribArray) P(enable, Enable)
   P(enableVertexAttribArray, EnableVertexAttribArray) P(finish, Finish) P(flush, Flush) P(framebufferRenderbuffer, FramebufferRenderbuffer)
   P(framebufferTexture2D, FramebufferTexture2D) P(framebufferTextureLayer, FramebufferTextureLayer) P(frontFace, FrontFace) P(generateMipmap, GenerateMipmap)
-  P(getError, GetError) P(lineWidth, LineWidth) P(linkProgram, LinkProgram) P(polygonOffset, PolygonOffset) P(renderbufferStorage, RenderbufferStorage)
-  P(renderbufferStorageMultisample, RenderbufferStorageMultisample) P(scissor, Scissor) P(stencilFunc, StencilFunc) P(stencilMask, StencilMask) P(stencilOp, StencilOp)
+  P(getError, GetError) P(lineWidth, LineWidth) P(linkProgram, LinkProgram) P(polygonOffset, PolygonOffset)
+  P(scissor, Scissor) P(stencilFunc, StencilFunc) P(stencilMask, StencilMask) P(stencilOp, StencilOp)
   P(stencilOpSeparate, StencilOpSeparate) P(stencilFuncSeparate, StencilFuncSeparate)
   P(texParameterf, TexParameterf) P(texParameteri, TexParameteri) P(uniform1f, Uniform1f) P(uniform2f, Uniform2f) P(uniform3f, Uniform3f) P(uniform4f, Uniform4f)
   P(uniform1i, Uniform1i) P(uniform2i, Uniform2i) P(uniform3i, Uniform3i) P(uniform4i, Uniform4i) P(uniform1ui, Uniform1ui) P(uniformBlockBinding, UniformBlockBinding)
   P(useProgram, UseProgram) P(vertexAttrib1f, VertexAttrib1f) P(vertexAttrib2f, VertexAttrib2f) P(vertexAttrib3f, VertexAttrib3f) P(vertexAttrib4f, VertexAttrib4f)
   P(vertexAttribDivisor, VertexAttribDivisor) P(vertexAttribIPointer, VertexAttribIPointer) P(vertexAttribPointer, VertexAttribPointer) P(viewport, Viewport)
   D(clear, Clear) D(drawArrays, DrawArrays) D(drawArraysInstanced, DrawArraysInstanced) D(drawElements, DrawElements) D(drawElementsInstanced, DrawElementsInstanced)
-  S(createBuffer) S(deleteBuffer) S(createTexture) S(deleteTexture) S(createRenderbuffer) S(deleteRenderbuffer) S(createVertexArray) S(deleteVertexArray)
+  S(renderbufferStorage) S(renderbufferStorageMultisample) S(createBuffer) S(deleteBuffer) S(createTexture) S(deleteTexture) S(createRenderbuffer) S(deleteRenderbuffer) S(createVertexArray) S(deleteVertexArray)
   S(createFramebuffer) S(deleteFramebuffer) S(bindFramebuffer) S(bindVertexArray) S(drawBuffers) S(readBuffer) S(bufferData) S(bufferSubData) S(getBufferSubData)
   S(getAttribLocation) S(bindAttribLocation) S(getUniformBlockIndex) S(getUniformLocation) S(activeInfo) S(shaderSource) S(getShaderInfoLog) S(getProgramInfoLog)
   S(getShaderParameter) S(getProgramParameter) S(param) S(hasExtension) S(uniform1fv) S(uniform2fv) S(uniform3fv) S(uniform4fv) S(uniform1iv) S(uniform2iv)

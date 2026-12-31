@@ -119,8 +119,29 @@ static Vec<float> stopsAt(const Gradient &g, float len) {
 }
 static void shape(float x, float y, float w, float h, const float *r) { nvgRoundedRectVarying(vg, x, y, w, h, r[0], r[1], r[2], r[3]); }
 static bool round(const float *r) { return r[0] > 0 || r[1] > 0 || r[2] > 0 || r[3] > 0; }
+static void svgPath(const Str &d);
+// a drawing behind a button: filled paths, in the middle, not repeated
+static void drawing(const Gradient &g, float x, float y, float w, float h) {
+  const Str &s = g.key;
+  float b[4] = {0, 0, 0, 0};
+  size_t v = s.find("viewBox=");
+  if (v == Str::npos || sscanf(s.c_str() + v + 9, "%f %f %f %f", b, b + 1, b + 2, b + 3) != 4 || b[2] <= 0 || b[3] <= 0) return;
+  float k = w * (g.size > 0 ? g.size : 1) / b[2];
+  Color f{0, 0, 0, 1};
+  nvgSave(vg);
+  nvgTranslate(vg, x + (w - b[2] * k) / 2, y + (h - b[3] * k) / 2);
+  nvgScale(vg, k, k);
+  nvgTranslate(vg, -b[0], -b[1]);
+  auto val = [&](size_t i) { char q = s[i]; size_t e = s.find(q, i + 1); return s.substr(i + 1, e == Str::npos ? e : e - i - 1); };
+  for (size_t i = 0; i < s.size(); i++) {
+    if (!s.compare(i, 6, " fill=") && i + 6 < s.size()) parseColor(val(i + 6), f);
+    else if (!s.compare(i, 3, " d=") && i + 3 < s.size()) { nvgBeginPath(vg); svgPath(val(i + 3)); nvgFillColor(vg, col(f)); nvgFill(vg); }
+  }
+  nvgRestore(vg);
+}
 template <class P> static void gradient(const Gradient &g, float x, float y, float w, float h, P path) {
   if (w <= 0 || h <= 0) return;
+  if (g.type == Gradient::DRAWING) { drawing(g, x, y, w, h); return; }
   if (g.type == Gradient::CONIC) {
     float cx = x + g.cx.at(w), cy = y + g.cy.at(h), R = std::sqrt(w * w + h * h);
     auto p = stopsAt(g, 1);

@@ -350,10 +350,7 @@
   G.HTMLCanvasElement = HTMLCanvasElement;
   G.OffscreenCanvas = undefined;
   const b64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-  const b64i = new Uint8Array(256).fill(255);
-  for (let i = 0; i < 64; i++) b64i[b64.charCodeAt(i)] = i;
-  b64i[45] = 62; b64i[95] = 63;
-  const unb64 = (s, at = 0) => { const o = new Uint8Array(Math.floor((s.length - at) * 3 / 4) + 3); let v = 0, b = 0, k = 0; for (let i = at; i < s.length; i++) { const d = b64i[s.charCodeAt(i) & 255]; if (d === 255) continue; v = (v << 6 | d) & 0xffffff; b += 6; if (b >= 8) { b -= 8; o[k++] = v >> b & 255; } } return o.subarray(0, k); };
+  const unb64 = (s, at = 0) => new Uint8Array(n.unb64(s, at));
   G.atob = (s) => { const u = unb64(String(s)); let r = ''; for (let i = 0; i < u.length; i += 4096) r += String.fromCharCode.apply(null, u.subarray(i, i + 4096)); return r; };
   G.btoa = (s) => { let r = ''; for (let i = 0; i < s.length; i += 3) { const a = s.charCodeAt(i), b = s.charCodeAt(i + 1), c = s.charCodeAt(i + 2), v = a << 16 | (b || 0) << 8 | (c || 0); r += b64[v >> 18] + b64[v >> 12 & 63] + (i + 1 < s.length ? b64[v >> 6 & 63] : '=') + (i + 2 < s.length ? b64[v & 63] : '='); } return r; };
   const bytesOf = (src) => { if (src instanceof Blob) return src._b; if (src.startsWith('blob:')) { const b = blobs.get(src); return b ? b._b : null; } const k = src.indexOf(';base64,'); if (src.startsWith('data:')) return k > 0 ? unb64(src, k + 8) : null; const f = n.file(src); return f ? new Uint8Array(f) : null; };

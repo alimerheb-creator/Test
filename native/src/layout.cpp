@@ -331,7 +331,7 @@ static void intrinsic(Node *n, float &mn, float &mx) {
         edges(c, 0);
         float a, b;
         intrinsic(c, a, b);
-        if (!isText(c) && !s.col) { if (c->s.basis.set() && !c->s.basis.usesPct() && c->s.basis.px > 0) { b = std::max(a, c->s.basis.px + (c->s.borderBox ? 0 : hpad(c))); } if (c->s.shrink == 0) a = b; else if (c->s.ox) a = c->s.minW.set() ? c->s.minW.px : hpad(c); else if (c->s.minW.set()) a = std::min(a, std::max(c->s.minW.px, hpad(c))); }
+        if (!isText(c) && !s.col) { if (c->s.basis.set() && !c->s.basis.usesPct() && c->s.basis.px > 0) { b = std::max(a, c->s.basis.px + (c->s.borderBox ? 0 : hpad(c))); } if (c->s.shrink == 0) a = b; else if (c->s.w.set() && !c->s.w.usesPct()) {} else if (c->s.ox) a = c->s.minW.set() ? c->s.minW.px : hpad(c); else if (c->s.minW.set()) a = std::min(a, std::max(c->s.minW.px, hpad(c))); }
         a += c->mg[1] + c->mg[3]; b += c->mg[1] + c->mg[3];
         if (s.col) { mn = std::max(mn, a); mx = std::max(mx, b); }
         else { mx += b + (k ? gap : 0); if (s.wrap) mn = std::max(mn, a); else mn += a + (k ? gap : 0); k++; }

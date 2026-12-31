@@ -33,7 +33,7 @@ inline float Len::at(float b) const {
 }
 
 struct Stop { Color c; Len at; };
-struct Gradient { enum { LINEAR, RADIAL, CONIC } type = LINEAR; float angle = 3.14159265f; int corner = 0; Len cx = Len::of(0, 0.5f), cy = Len::of(0, 0.5f); bool circle = false, closest = false, repeat = false; Vec<Stop> stops; Str key; };
+struct Gradient { enum { LINEAR, RADIAL, CONIC, DRAWING } type = LINEAR; float angle = 3.14159265f; int corner = 0; Len cx = Len::of(0, 0.5f), cy = Len::of(0, 0.5f); bool circle = false, closest = false, repeat = false; Vec<Stop> stops; Str key; float size = 0; };  // DRAWING: key is an SVG, size its share of the width
 struct Shadow { float x = 0, y = 0, blur = 0, spread = 0; Color c; bool inset = false, cur = false; };
 struct Xf { enum { TR, SC, ROT, SKEW } t; Len x, y; float a = 0, b = 0; };
 struct Track { Len min, max; float fr = 0; bool fit = false; };  // fr > 0: a share of what's left

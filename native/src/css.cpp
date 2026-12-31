@@ -441,14 +441,26 @@ static void border(Style &s, const Str &v, const Cx &c, int from, int to) {
   }
   for (int i = from; i <= to; i++) { s.bw[i] = w; s.bs[i] = (uint8_t)st; s.bc[i] = col; s.bcSet[i] = set; }
 }
+static bool drawing(const Str &v, Gradient &g) {  // url("data:image/svg+xml,...")
+  size_t a = v.find("data:image/svg+xml,");
+  if (a == Str::npos || v.compare(0, 4, "url(")) return false;
+  g.type = Gradient::DRAWING;
+  for (size_t i = a + 19; i < v.size() && v[i] != '"' && v[i] != ')'; i++) {
+    if (v[i] == '%' && i + 2 < v.size()) { char h[3] = {v[i + 1], v[i + 2], 0}; g.key += (char)strtol(h, nullptr, 16); i += 2; } else g.key += v[i];
+  }
+  return true;
+}
 static void background(Style &s, const Str &v, const Cx &c) {
   s.bg = {0, 0, 0, 0};
   s.bgs.clear();
   for (auto &layer : splitTop(v, ',')) {
+    bool pic = false;
     for (auto &w : splitTop(layer, ' ')) {
       Gradient g;
       Color col;
-      if (gradient(w, s, c, g)) s.bgs.push_back(g);
+      if (drawing(w, g)) { s.bgs.push_back(g); pic = true; }
+      else if (pic && isdigit((unsigned char)w[0]) && w.back() == '%') s.bgs.back().size = (float)atof(w.c_str()) / 100;
+      else if (gradient(w, s, c, g)) s.bgs.push_back(g);
       else if (colorOf(w, s, col)) s.bg = col;
     }
   }

@@ -53,6 +53,16 @@ const made = await build({
         t = swap(t, "const fn = new Function('api', 'THREE', `\"use strict\";\\n${code}`);", "const nat = /^\\/\\*native:([\\w.-]+)\\*\\/$/.exec(code);\n      const fn = nat && NATIVE[nat[1]] ? NATIVE[nat[1]] : new Function('api', 'THREE', `\"use strict\";\\n${code}`);", 'the add-on runner');
         return { contents: `import { NATIVE } from 'native:scripts';\n${t}` };
       });
+      // the noise most of the loading goes into, in C++ (src/noise.cpp)
+      b.onLoad({ filter: /[\\/]js[\\/](util|textures)\.js$/ }, (a) => {
+        let t = readFileSync(a.path, 'utf8');
+        for (const f of /util\.js$/.test(a.path) ? ['hash2', 'noise2', 'fbm2'] : ['pnoise', 'pfbm']) {
+          const m = new RegExp(`^(export )?function ${f}\\([^]*?^}\\n`, 'm').exec(t);
+          if (!m) throw new Error(`the game's code changed: ${f} not found`);
+          t = t.replace(m[0], () => `${m[1] || ''}const ${f} = __n.${f};\n`);
+        }
+        return { contents: t };
+      });
       // a framebuffer is a plain number here, and a WeakMap only takes objects
       b.onLoad({ filter: /three[\\/]build[\\/]three\.module\.js$/ }, (a) => ({ contents: swap(readFileSync(a.path, 'utf8'), 'let currentDrawbuffers = new WeakMap();', 'let currentDrawbuffers = new Map();', "three.js's framebuffer list").replace('currentDrawbuffers = new WeakMap();', 'currentDrawbuffers = new Map();') }));
     },

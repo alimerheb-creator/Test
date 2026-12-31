@@ -140,7 +140,8 @@ void sysHttp(int ep, int id, const std::string &method, const std::string &url, 
     NSHTTPURLResponse *h = (NSHTTPURLResponse *)a;
     __block Msg m;
     m.kind = 1; m.id = id; m.status = (int)h.statusCode;
-    [h.allHeaderFields enumerateKeysAndObjectsUsingBlock:^(id k, id v, BOOL *stop) { m.head += std::string([[k description] UTF8String]) + ": " + [[v description] UTF8String] + "\r\n"; }];
+    NSDictionary *hs = h.allHeaderFields;
+    for (NSString *k in hs) m.head += std::string(k.UTF8String) + ": " + [[hs[k] description] UTF8String] + "\r\n";
     if (d.length) m.body.assign((const char *)d.bytes, d.length);
     put(ep, std::move(m));
   }] resume];

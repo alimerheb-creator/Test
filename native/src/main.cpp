@@ -32,6 +32,7 @@ void installGL(vm::Runtime &rt);
 void installCanvas(vm::Runtime &rt);
 void installDom(vm::Runtime &rt);
 void installAudio(vm::Runtime &rt);
+void installNoise(vm::Runtime &rt);
 void audioReset();
 namespace page { bool pickOpen(int k, Str &value); void forgetImages(); }
 
@@ -625,11 +626,11 @@ bool start() {
   page::loadPage(html);
   page::addSheet(css, nullptr);
   auto cfg = hermes::vm::RuntimeConfig::Builder().withMicrotaskQueue(true).withES6Proxy(true).withEnableEval(true).withNativeStackGap(256 * 1024).withMaxNumRegisters(1024 * 1024)
-    .withGCConfig(hermes::vm::GCConfig::Builder().withInitHeapSize(128u << 20).withMaxHeapSize(3u << 30).withName("game").build()).build();
+    .withGCConfig(hermes::vm::GCConfig::Builder().withInitHeapSize(128u << 20).withMaxHeapSize(phone::on ? 3u << 29 : 3u << 30).withName("game").build()).build();
   shr = _sh_init(cfg);
   if (!shr) { app::log("the game's runtime did not start"); return false; }
   rtp = &vm::getRuntime(shr);
-  installHost(*rtp); installGL(*rtp); installCanvas(*rtp); installDom(*rtp); installAudio(*rtp);
+  installHost(*rtp); installGL(*rtp); installCanvas(*rtp); installDom(*rtp); installAudio(*rtp); installNoise(*rtp);
   for (auto u : {sh_export_page, sh_export_sixth}) {
     SHLegacyValue r;
     double t = app::now();
@@ -707,7 +708,11 @@ int main(int, char **) {
   if (!start()) { std::string p = "The game could not start. Details are in " + app::dataDir() + "log.txt"; SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Sixth Front", p.c_str(), app::window); return 1; }
   double said = app::now(), scr = 0, pnt = 0;
   int frames = 0;
-  bool stats = SDL_getenv("SF_STATS") != nullptr, shown = false;
+  bool stats = SDL_getenv("SF_STATS") != nullptr;
+  // the loading screen, before the game's long first steps
+  drawPage(app::now());
+  SDL_GL_SwapWindow(app::window);
+  phone::ready();
   while (!app::quitting) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) event(e);
@@ -723,7 +728,6 @@ int main(int, char **) {
     if (!locked && !phone::on) hover();
     double c = app::now();
     SDL_GL_SwapWindow(app::window);
-    if (!shown) { shown = true; phone::ready(); }
     if (!dirty.empty() && app::now() - dirtyAt > 1000) flushSaves();
     scr += b - a; pnt += c - b; frames++;
     if (stats && c - said > 2000) { app::log("%.0f frames a second: game %.1f ms, page %.1f ms", frames * 1000 / (c - said), scr / frames, pnt / frames); said = c; scr = pnt = 0; frames = 0; }

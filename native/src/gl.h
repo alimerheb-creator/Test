@@ -91,8 +91,15 @@ bool hasExt(const char *name);
 
 namespace GLC {
 enum : uint64_t {
+// (Apple's headers have macros with these names)
+#pragma push_macro("TRUE")
+#pragma push_macro("FALSE")
+#undef TRUE
+#undef FALSE
 #define X(n, v) n = v,
 #include "gl_consts.inc"
 #undef X
+#pragma pop_macro("TRUE")
+#pragma pop_macro("FALSE")
 };
 }
