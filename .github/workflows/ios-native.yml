@@ -104,6 +104,8 @@ jobs:
           exit 1
       - name: Run it on an iPhone and an iPad simulator
         if: matrix.kind == 'ios-sim'
+        # (the simulator sometimes hangs for good: about 15 minutes is normal)
+        timeout-minutes: 35
         run: |
           pick() { xcrun simctl list devices available -j | node -e 'const re=new RegExp(process.argv[1]);const d=JSON.parse(require("fs").readFileSync(0,"utf8")).devices;const all=Object.entries(d).filter(([k])=>k.includes("iOS")).flatMap(([,v])=>v);const p=all.find((x)=>re.test(x.name));console.log(p?p.udid:"")' "$1"; }
           for kind in iphone ipad; do
