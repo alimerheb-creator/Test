@@ -1,10 +1,17 @@
-2026-12-31 16:50:35.846 SixthFront[19302:63445] You need UIApplicationSupportsIndirectInputEvents in your Info.plist for mouse support
+2026-12-31 18:44:03.559 SixthFront[27373:81267] You need UIApplicationSupportsIndirectInputEvents in your Info.plist for mouse support
 missing glColorMaski
 graphics: Apple Software Renderer, OpenGL ES 3.0 APPLE-21.1.1
-started in 5 ms
-started in 67 ms
-2026-12-31 16:51:52.082 SixthFront[19302:63445] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x10a024200>.
-2026-12-31 16:51:52.083 SixthFront[19302:63445] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x10a024200>.
-TEST {"t":50,"state":"loading","quality":"auto","touch":true,"view":"1210x834@2","pixels":"300x150","calls":0,"sound":"none"}
+started in 35 ms
+started in 4811 ms
+2026-12-31 18:44:21.120 SixthFront[27373:81267] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x10c81e000>.
+2026-12-31 18:44:21.121 SixthFront[27373:81267] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x10c81e000>.
+TEST {"t":17,"state":"loading","quality":"auto","touch":true,"view":"1210x834@2","pixels":"300x150","calls":0,"sound":"none"}
+0 frames a second: game 226.3 ms, page 1083.8 ms
 warning THREE.WebGLRenderer: EXT_color_buffer_float extension not supported.
-com.sixthfront.nativegame: 19302
+0 frames a second: game 78196.5 ms, page 894.2 ms
+TEST {"t":98,"state":"loading","quality":"auto","touch":true,"view":"1210x834@2","pixels":"300x150","calls":1,"sound":"none"}
+0 frames a second: game 2688.7 ms, page 1302.9 ms
+TEST {"t":102,"state":"loading","quality":"auto","touch":true,"view":"1210x834@2","pixels":"300x150","calls":1,"sound":"none"}
+0 frames a second: game 58555.7 ms, page 1166.8 ms
+TEST {"t":162,"state":"loading","quality":"auto","touch":true,"view":"1210x834@2","pixels":"300x150","calls":1,"sound":"none"}
+com.sixthfront.nativegame: 27373
