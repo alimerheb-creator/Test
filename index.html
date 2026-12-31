@@ -108,6 +108,25 @@
   <button id="touch-pause" aria-label="Pause">II</button>
 </div>
 
+<!-- ============================== Map builder -->
+<div id="builder" hidden>
+  <div id="bl-top">
+    <b id="bl-name"></b><span id="bl-space"></span>
+    <button id="bl-test" class="btn primary small">PLAY IT</button>
+    <button id="bl-done" class="btn small">DONE</button>
+  </div>
+  <i id="bl-cross"></i>
+  <p id="bl-msg"></p>
+  <p id="bl-free" class="desk-only" hidden>CLICK THE MAP TO BUILD</p>
+  <p id="bl-keys" class="desk-only"><b>CLICK</b> PLACE<b>RIGHT CLICK</b> DELETE<b>R</b> TURN<b>F</b> LOOK<b>E</b> MOVE<b>Q</b> SAME<b>Z</b> UNDO<b>SPACE C</b> UP DOWN<b>SHIFT</b> FAST<b>WHEEL 1-5</b> PARTS<b>TAB</b> MOUSE</p>
+  <div id="bl-pad" class="touch-only">
+    <button data-b="up">UP</button><button data-b="look">LOOK</button><button data-b="undo">UNDO</button>
+    <button data-b="down">DOWN</button><button data-b="turn">TURN</button><button data-b="move">MOVE</button>
+    <button data-b="del" class="bl-del">DELETE</button><button data-b="place" class="bl-place">PLACE</button>
+  </div>
+  <div id="bl-tray"><div id="bl-tabs"></div><div id="bl-parts"></div></div>
+</div>
+
 <!-- ============================== Main menu -->
 <section id="menu-main" class="screen" hidden>
   <div class="mm-col">
@@ -124,6 +143,7 @@
     <div class="mm-buttons">
       <button id="btn-play" class="btn primary">DEPLOY</button>
       <button id="btn-mods" class="btn">MODS</button>
+      <button id="btn-build" class="btn">BUILD MAP</button>
     </div>
     <div class="settings">
       <label for="set-name">CALLSIGN<input id="set-name" maxlength="16" autocomplete="off"></label>
@@ -196,6 +216,37 @@
 </section>
 
 <!-- ============================== Mods -->
+<section id="menu-build" class="screen" hidden>
+  <div class="mods-wrap">
+    <header class="mods-head">
+      <p class="eyebrow">YOUR OWN BATTLEFIELD</p>
+      <h2>BUILD MAP</h2>
+      <p class="mods-intro">Build a map from walls, houses, cover and trees, then play it. Release it and it gets an ID: friends type the ID here and play your map.</p>
+    </header>
+    <div class="mods-actions mb-top">
+      <button id="mb-new" class="btn primary">NEW MAP</button>
+      <label for="mb-code" class="sr-only">Map ID</label>
+      <input id="mb-code" class="mb-in" maxlength="16" autocomplete="off" inputmode="numeric" placeholder="MAP ID 1234-5678-9012">
+      <button id="mb-get" class="btn">PLAY BY ID</button>
+    </div>
+    <div id="mb-form" hidden>
+      <label for="mb-name">NAME<input id="mb-name" class="mb-in" maxlength="24" autocomplete="off" placeholder="MY MAP"></label>
+      <label for="mb-land">LAND<select id="mb-land"></select></label>
+      <label for="mb-time">TIME<select id="mb-time"></select></label>
+      <label for="mb-size">SIZE<select id="mb-size"></select></label>
+      <label for="mb-nature">WILD TREES<select id="mb-nature"></select></label>
+      <div class="row">
+        <button id="mb-start" class="btn primary">START BUILDING</button>
+        <button id="mb-cancel" class="btn ghost">CANCEL</button>
+      </div>
+    </div>
+    <p id="mb-msg" class="mod-msg" role="status"></p>
+    <h3>MY MAPS</h3>
+    <ul id="mb-list" class="mod-list"></ul>
+    <div class="mods-footer"><button id="mb-back" class="btn primary">BACK</button></div>
+  </div>
+</section>
+
 <section id="menu-mods" class="screen" hidden>
   <div class="mods-wrap">
     <header class="mods-head">
@@ -255,6 +306,7 @@
     <h2>PAUSED</h2>
     <button id="btn-resume" class="btn primary">RESUME</button>
     <button id="btn-redeploy" class="btn">REDEPLOY</button>
+    <button id="btn-back-build" class="btn" hidden>BACK TO BUILDING</button>
     <label for="pause-sens" class="desk-only">MOUSE SENSITIVITY<input id="pause-sens" type="range" min="0.2" max="3" step="0.05"></label>
     <label for="pause-tsens" class="touch-only">LOOK SENSITIVITY<input id="pause-tsens" type="range" min="0.3" max="3" step="0.05"></label>
     <label for="pause-quality">GRAPHICS

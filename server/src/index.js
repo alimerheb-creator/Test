@@ -43,6 +43,7 @@
 // and the host passes a state on only to the players who aren't connected to its sender.
 import { DurableObject } from 'cloudflare:workers';
 export { Accounts } from './accounts.js';
+export { Maps } from './maps.js';
 
 const MAX_GAME = 10;      // 8 players, and room for two of them coming back after a dropped connection
 const MAX_ALL_OUT = 18;   // an ALL-OUT server: 16 players (and two coming back)
@@ -71,6 +72,11 @@ export default {
         return new Response(null, { status: 204, headers: { ...CORS, 'access-control-allow-headers': 'content-type, authorization', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-max-age': '86400' } });
       }
       return env.ACCOUNTS.get(env.ACCOUNTS.idFromName('accounts')).fetch(req);
+    }
+    // maps from the map builder, by their ID (see maps.js)
+    if (url.pathname === '/v3/maps' || url.pathname.startsWith('/v3/maps/')) {
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS, 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-max-age': '86400' } });
+      return env.MAPS.get(env.MAPS.idFromName('maps')).fetch(req);
     }
     let room = '';
     if (url.pathname === '/v1/lobby') room = 'lobby';

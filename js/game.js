@@ -26,6 +26,8 @@ import { PostFX } from './post.js';
 import { Grass } from './grass.js';
 import { SUN_DIR } from './world.js';
 import { ModManager } from './mods.js';
+import { Builder } from './builder.js';
+import { loadMaps, takeNext } from './mymaps.js';
 
 export class Game extends Emitter {
   constructor() {
@@ -81,7 +83,11 @@ export class Game extends Emitter {
 
     // Snapshot the untouched config before anything reads it, so mods can always be undone
     this.mods = new ModManager(this);
-    await this.mods.recoverMissing();
+    // BUILD MAP: the game starts again to open a map in the map builder, or to play one (see mymaps.js)
+    const next = takeNext(), entry = next.id ? loadMaps().find((m) => m.id === next.id) : null;
+    this.building = next.go === 'build' && entry ? entry.map : null;
+    this.testMap = next.go === 'play' && entry && entry.mine ? { id: entry.id } : null;
+    if (!this.building) await this.mods.recoverMissing();
     // Map mods change the battlefield itself, so they go in before the world is built
     this.mods.applyMap();
     const step = () => new Promise((r) => setTimeout(r, 0));
@@ -92,6 +98,7 @@ export class Game extends Emitter {
     // weathered painted steel for mods' ships and vehicles (see textures.js)
     this.weatherMaterial = (m, o) => weatherMaterial(m, this.world.tex && this.world.tex.grime, o);
     this.world.build();
+    if (this.building) this.sceneKeep = new Set(this.scene.children);
     progress(0.45, 'Raising the town');
     await step();
     this.effects = new Effects(this);
@@ -155,6 +162,15 @@ export class Game extends Emitter {
       }, 3500);
     });
 
+    if (this.building) {
+      this.state = 'build';
+      this.ui.show(null);
+      this.builder = new Builder(this, entry);
+      this.input.enabled = true;
+      progress(1, 'Ready');
+      requestAnimationFrame((t) => this._loop(t));
+      return;
+    }
     // A live battle plays behind the main menu
     this.newMatch();
     this.state = 'menu';
@@ -165,7 +181,9 @@ export class Game extends Emitter {
     progress(1, 'Ready');
     let again = false;
     try { again = sessionStorage.getItem('sixthfront.tutorial') === '1'; } catch (e) { /* no storage */ }
-    if (!again) setTimeout(() => { if (this.state === 'menu') this.account.welcome(); }, 900);
+    if (next.go === 'play') this.startMatch();
+    else if (next.go === 'maps') this.ui.maps.open();
+    else if (!again) setTimeout(() => { if (this.state === 'menu') this.account.welcome(); }, 900);
     requestAnimationFrame((t) => this._loop(t));
   }
 
@@ -284,6 +302,8 @@ export class Game extends Emitter {
   // Android back button / app lifecycle hooks (also used by the web page's visibility events)
   onBack() {
     if (this.state === 'menu' && !this.ui.screens.mods.hidden) { this.ui.closeMods(); return 'menu'; }
+    if (this.state === 'menu' && !this.ui.screens.build.hidden) { this.ui.show('main'); return 'menu'; }
+    if (this.state === 'build') { this.builder.done(); return 'menu'; }
     if (this.state === 'playing') { this.pause(); return 'paused'; }
     if (this.state === 'paused') { this.resume(); return 'resumed'; }
     if (this.state === 'deploy' || this.state === 'ended') { this.quitToMenu(); return 'menu'; }
@@ -482,7 +502,8 @@ export class Game extends Emitter {
     const P = this.player;
     if (this.timeScale !== 1) dt *= this.timeScale;
     this.frames++;
-    if (this.state !== 'paused') {
+    if (this.state === 'build') this.time += dt;
+    else if (this.state !== 'paused') {
       this.time += dt;
       if (this.state === 'playing') this.playerCtl.update(dt);
       for (const s of this.soldiers) if (s.brain) s.brain.update(dt);
@@ -519,6 +540,7 @@ export class Game extends Emitter {
     const cam = this.camera;
     if (this.state === 'playing' || this.state === 'paused') { this.playerCtl.updateCamera(dt); this._seatCam(dt); }
     else if (this.state === 'deploy') this._deployCam(dt);
+    else if (this.state === 'build') this.builder.update(dt);
     else this._menuCam(dt);
 
     this.world.updateSky(cam.position);

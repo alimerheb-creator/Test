@@ -16,6 +16,7 @@ import { Soldier } from './soldier.js';
 import { BotBrain } from './ai.js';
 import { yawTo, clamp } from './util.js';
 import { Gun } from './weapons.js';
+import { applyOwnMap, ownMod, OWN_MAP } from './ownmap.js';
 
 export const MOD_FORMAT = 'sixthfront-mod';
 export const API_VERSION = 2;
@@ -37,7 +38,7 @@ const worldEdge = () => WORLD_HALF - 20;
 // writing a couple of megabytes on every switch is what made browsers (and the Android app in particular)
 // delay or drop saves, so mods came back switched off. The Android app also keeps everything in files on the
 // phone (window.SixthFrontStore), which survive the app being closed straight after a change.
-const KV = {
+export const KV = {
   nat: () => (typeof window !== 'undefined' && window.SixthFrontStore) || null,
   get(k) {
     const n = this.nat();
@@ -372,7 +373,7 @@ export class ModManager {
 
   // switched-on mods (counting the ones waiting for another battle type)
   // (the mods you switched on yourself: what is part of the game isn't counted)
-  get activeCount() { return this.list.filter((m) => m.enabled && m.status !== 'error' && !HIDDEN_MODS.includes(m.id)).length; }
+  get activeCount() { return this.list.filter((m) => m.enabled && m.status !== 'error' && !HIDDEN_MODS.includes(m.id) && m.id !== OWN_MAP).length; }
 
   // known: mods already loaded (their text isn't read again unless it changed)
   _load(known) {
@@ -614,7 +615,10 @@ export class ModManager {
     const P = this.pristine.MAP;
     const battle = this.currentBattle();
     this.mapBattle = battle;
-    const maps = this.list.filter((m) => m.hasMap && this._activeIn(m, battle) && !this._guest(m, battle));
+    // (building a map: only that map, whatever is switched on)
+    const own = this.game.building ? this._entry(JSON.stringify(ownMod(this.game.building)), true) : null;
+    this.ownEntry = own;
+    const maps = own ? [own] : this.list.filter((m) => m.hasMap && this._activeIn(m, battle) && !this._guest(m, battle));
     // the size goes first: everything else on the map is placed (and clamped) inside it
     applyMapSize(undefined);
     for (const m of maps) { const s = this._mapSection(m, battle); if (isObj(s) && s.size !== undefined) this._applySize(s.size, []); }
@@ -627,7 +631,7 @@ export class ModManager {
     BUILDINGS.splice(0, BUILDINGS.length, ...clone(P.BUILDINGS));
     ROADS.splice(0, ROADS.length, ...clone(P.ROADS));
     MAP_PROPS.splice(0, MAP_PROPS.length, ...clone(P.MAP_PROPS));
-    for (const m of this._ordered()) {
+    for (const m of own ? maps : this._ordered()) {
       m.mapMessages = [];
       if (!maps.includes(m)) continue;
       try { this._applyMap(this._mapSection(m, battle), m.mapMessages); } catch (e) { m.mapMessages.push(`map: ${e.message}`); }
@@ -644,6 +648,7 @@ export class ModManager {
 
   _applyMap(map, log) {
     if (!isObj(map)) { log.push('map: expected an object'); return; }
+    if (map.own !== undefined) { if (!applyOwnMap(map.own)) log.push('map.own: not a map built in the game'); return; }
     const known = ['name', 'flags', 'hq', 'buildings', 'addBuildings', 'roads', 'props', 'randomProps', 'terrain', 'vegetation', 'size', 'water', 'islands', 'gorges', 'fields', 'alps', 'towers', 'airfields', 'palette', 'atmosphere'];
     if (map.palette !== undefined) {
       if (!isObj(map.palette)) log.push('map.palette: expected an object like { "grass": "#c9b48a" }');
@@ -865,6 +870,7 @@ export class ModManager {
     this.battle = battle;
     this.battleMap = this.currentMap(battle);
     this.battleMode = this.currentMode(battle);
+    if (this.ownEntry) { this._apply(this.ownEntry); return this.list; }  // (building a map: no mods, just its sky)
     for (const m of this._ordered()) {
       m.messages = [...(m.mapMessages || [])];
       if (!m.enabled) { m.status = 'off'; continue; }

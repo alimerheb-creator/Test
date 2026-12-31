@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { PLAY_HALF, FLAGS, HQS, BUILDINGS, MAP, TERRAIN } from './config.js';
 import { mulberry32, clamp, smoothstep, rand, mergeParts } from './util.js';
+import { ownSeed } from './buildings.js';
 
 const FLOOR = 3.8;     // storey height
 const LOBBY = 7.6;     // the lobby: two storeys open on pillars
@@ -145,7 +146,7 @@ export class Towers {
     const T = TERRAIN.towers;
     const specs = Array.isArray(T) ? T.map((t) => ({ x: t[0], z: t[1], w: t[2], d: t[3], h: t[4], style: t[5] >= 0 ? t[5] : -1 })) : this._place(T === null || T === undefined ? null : T);
     const rng = mulberry32(this._seed() + 7);
-    for (const s of specs) this._build(s, rng);
+    if (!g.building) for (const s of specs) this._build(s, MAP.own ? mulberry32(ownSeed(s.x, s.z)) : rng);  // (while you build a map, the map builder puts them up)
     // obstacles for aircraft: the tops of the standing towers
     W.topAt = (x, z) => Math.max(W.heightAt(x, z), this.topAt(x, z));
   }

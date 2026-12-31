@@ -10,6 +10,7 @@ on:
     branches: [claude/battlefield-6-game-2iu72e]
     paths:
       - 'server/**'
+      - 'js/mapformat.js'
       - '.github/workflows/servers.yml'
 
 concurrency:
@@ -70,6 +71,8 @@ jobs:
           curl -fsS "$URL/v2/ice"; echo
           # accounts: the sign-in servers answer
           curl -fsS "$URL/v2/auth/config"; echo
+          # maps from the map builder: one that does not exist
+          curl -sS "$URL/v3/maps/000000000000" | grep no_map
           URL="$URL" node -e '
             const base = process.env.URL.replace(/^http/, "ws"), code = "QZQZ";
             const open = (p) => new Promise((res, rej) => { const ws = new WebSocket(base + p); const got = []; ws.onmessage = (e) => got.push(String(e.data)); ws.onopen = () => res({ ws, got }); ws.onerror = () => rej(new Error("no connection to " + p)); });

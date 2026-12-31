@@ -1,6 +1,7 @@
 // In-game HUD: tickets & flags, minimap, ammo, killfeed, score popups, crosshair,
 // hitmarkers, damage direction, world markers, scoreboard and the full-screen map.
 import * as THREE from 'three';
+import { PARTS } from './mapformat.js';
 import { TEAMS, SQUAD_COLOR, PLAY_HALF, BUILDINGS, ROADS, HQS, SQUAD_NAMES, VEHICLES, RULES, MAP, FLAGS, TERRAIN } from './config.js';
 import { clamp, wrapAngle, yawTo, formatTime, esc } from './util.js';
 
@@ -195,6 +196,13 @@ export class HUD {
       const hw = (b[2] * 2.5) / 2, hd = (b[3] * 2.5) / 2;
       g.fillRect(toPx(b[0] - hw), toPx(b[1] - hd), (hw * 2 * S) / (MAP_HALF * 2), (hd * 2 * S) / (MAP_HALF * 2));
       g.strokeRect(toPx(b[0] - hw), toPx(b[1] - hd), (hw * 2 * S) / (MAP_HALF * 2), (hd * 2 * S) / (MAP_HALF * 2));
+    }
+    // what was built on a map from BUILD MAP
+    for (const p of (MAP.own && MAP.own.parts) || []) {
+      const D = PARTS[p[0]];
+      if (!D.size) continue;
+      const w = Math.max(1.2, p[4] % 2 ? D.size[2] : D.size[0]), d = Math.max(1.2, p[4] % 2 ? D.size[0] : D.size[2]);
+      g.fillRect(toPx(p[1] - w / 2), toPx(p[2] - d / 2), (w * S) / (MAP_HALF * 2), (d * S) / (MAP_HALF * 2));
     }
     // the skyscrapers, darker
     g.fillStyle = 'rgba(70,76,82,0.95)';

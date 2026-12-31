@@ -1,6 +1,8 @@
 // Menus: main menu with settings, the deploy screen (class + spawn), pause and after-action report.
 import { CLASSES, CLASS_ORDER, WEAPONS, GADGETS, DIFFICULTY, TEAMS, MAP } from './config.js';
 import { saveSettings, formatTime, esc } from './util.js';
+import { MyMaps } from './mymaps.js';
+import { OWN_MAP } from './ownmap.js';
 import { parseMod, slugify, CORE_MODS, BUILTIN_BATTLES, NORMAL_MAPS, NORMAL_MODES, HIDDEN_MODS } from './mods.js';
 
 const $ = (id) => document.getElementById(id);
@@ -8,7 +10,7 @@ const $ = (id) => document.getElementById(id);
 export class UI {
   constructor(game) {
     this.game = game;
-    this.screens = { main: $('menu-main'), deploy: $('menu-deploy'), pause: $('menu-pause'), end: $('menu-end'), mods: $('menu-mods') };
+    this.screens = { main: $('menu-main'), deploy: $('menu-deploy'), pause: $('menu-pause'), end: $('menu-end'), mods: $('menu-mods'), build: $('menu-build') };
     this.selectedClass = game.settings.lastClass || 'assault';
     this.selectedSpawn = 'HQ';
     this.points = [];
@@ -19,6 +21,7 @@ export class UI {
     this._buildEnd();
     this._buildMods();
     this._buildBattles();
+    this.maps = new MyMaps(game, this);
   }
 
   show(name) {
@@ -29,6 +32,7 @@ export class UI {
       $('pause-sens').value = String(s.sensitivity);
       $('pause-tsens').value = String(s.touchSens);
       $('pause-quality').value = String(s.quality);
+      $('btn-back-build').hidden = !this.maps.testing();
       this._syncChecks();
     }
   }
@@ -282,7 +286,7 @@ export class UI {
     const statusText = { ok: 'ACTIVE', off: 'OFF', warn: 'ACTIVE · CHECK NOTES', error: 'ERROR', standby: 'ON · NOT IN THIS BATTLE' };
     const core = (m) => CORE_MODS.includes(m.id);
     // what is part of the game (the realistic content, the battle types, maps and modes) isn't listed here
-    const list = g.mods.list.filter((m) => !HIDDEN_MODS.includes(m.id));
+    const list = g.mods.list.filter((m) => !HIDDEN_MODS.includes(m.id) && m.id !== OWN_MAP);
     $('mod-list').innerHTML = list.length ? list.map((m, i) => `
       <li class="mod-item ${m.status}">
         <div class="mod-top">
@@ -335,7 +339,7 @@ export class UI {
       if (!b || b.classList.contains('sel')) return;
       const g = this.game, id = g.mods.currentBattle();
       g.audio.unlock(); g.audio.click();
-      if (b.dataset.opt === 'nmap' || b.dataset.opt === 'nmode') { this._pickNormal(b.dataset.opt === 'nmap' ? NORMAL_MAPS : NORMAL_MODES, b.dataset.val); return; }
+      if (b.dataset.opt === 'nmap' || b.dataset.opt === 'nmode') { this._pickNormal(b.dataset.opt === 'nmap' ? this._normalMaps() : NORMAL_MODES, b.dataset.val); return; }
       g.setBattle(id, { [b.dataset.opt]: b.dataset.val });
     });
     this.renderBattles();
@@ -368,9 +372,9 @@ export class UI {
     const row = (kind, label, list, sel) => (list.length > 1 ? `<div class="bt-opts"><span>${label}</span>${list.map((o) => `<button class="bt-chip${o.id === sel ? ' sel' : ''}" data-opt="${kind}" data-val="${esc(o.id)}" title="${esc(o.blurb || '')}">${esc(o.name)}</button>`).join('')}</div>` : '');
     // NORMAL: its own map and mode, or one of the built-in map and mode mods (one of each at a time)
     const on = (o) => { const m = mods.list.find((x) => x.id === o.id); return !!(m && m.enabled); };
-    const nMap = (NORMAL_MAPS.find(on) || { id: '' }).id, nMode = (NORMAL_MODES.find(on) || { id: '' }).id;
+    const maps = this._normalMaps(), nMap = (maps.find(on) || { id: '' }).id, nMode = (NORMAL_MODES.find(on) || { id: '' }).id;
     const html = b ? row('map', 'MAP', b.battle.maps, mods.currentMap(cur)) + row('mode', 'MODE', b.battle.modes, mods.currentMode(cur))
-      : cur === 'normal' ? row('nmap', 'MAP', [{ id: '', name: 'KARSA VALLEY' }, ...NORMAL_MAPS], nMap) + row('nmode', 'MODE', [{ id: '', name: 'CONQUEST' }, ...NORMAL_MODES], nMode) : '';
+      : cur === 'normal' ? row('nmap', 'MAP', [{ id: '', name: 'KARSA VALLEY' }, ...maps], nMap) + row('nmode', 'MODE', [{ id: '', name: 'CONQUEST' }, ...NORMAL_MODES], nMode) : '';
     const el = $('mm-battle-opts');
     el.innerHTML = html;
     el.hidden = !html;
@@ -428,6 +432,12 @@ export class UI {
       cards.forEach((b) => { b.disabled = false; });
       this.renderBattles();
     }
+  }
+
+  // NORMAL's maps: the game's own, and the map from BUILD MAP you played last
+  _normalMaps() {
+    const m = this.game.mods.list.find((x) => x.id === OWN_MAP);
+    return m ? [...NORMAL_MAPS, { id: OWN_MAP, name: m.name, blurb: 'A map from BUILD MAP' }] : NORMAL_MAPS;
   }
 
   // A NORMAL battle map or mode: that one mod on (installed from the game's folder if needed), the others off

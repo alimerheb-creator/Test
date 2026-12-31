@@ -1,7 +1,7 @@
 // Destructible buildings: walls/floors are panels with hit points. Knock out enough of the
 // ground floor and the whole structure comes down in a cloud of dust.
 import * as THREE from 'three';
-import { BUILDINGS } from './config.js';
+import { BUILDINGS, MAP } from './config.js';
 import { mulberry32, rand } from './util.js';
 import { worldUVMaterial } from './textures.js';
 import { noiseTexture } from './world.js';
@@ -11,6 +11,8 @@ const H = 3.2;      // storey height
 const TH = 0.3;     // wall thickness
 const SLAB = 0.25;  // floor slab thickness
 const PALETTE = [0xe0d4bd, 0xd6c3a0, 0xcab58e, 0xe6ddd0, 0xb9b3a6, 0xd9b99a, 0xc4c9c6, 0xd8cfae, 0xbfae95];
+
+export const ownSeed = (x, z) => ((Math.round(x * 10) * 73856093) ^ (Math.round(z * 10) * 19349663)) >>> 0;
 
 export class Buildings {
   constructor(game) {
@@ -42,7 +44,9 @@ export class Buildings {
     // quality (multiplayer depends on that).
     const q = this.game.qualityName ? this.game.qualityName() : 'high';
     this.detail = q === 'low' ? 0 : q === 'medium' ? 1 : 2;
-    for (const b of BUILDINGS) this._makeBuilding(b[0], b[1], b[2], b[3], b[4], rng);
+    if (this.game.building) return;  // (the map builder puts them up one by one)
+    // (on a map built in the game each house has a random stream of its own, so building one doesn't change the others)
+    for (const b of BUILDINGS) this._makeBuilding(b[0], b[1], b[2], b[3], b[4], MAP.own ? mulberry32(ownSeed(b[0], b[1])) : rng, b[5]);
     this._buildMesh();
   }
 
@@ -88,11 +92,11 @@ export class Buildings {
     panel.cx = cx; panel.cy = y + hgt / 2; panel.cz = cz;
   }
 
-  _makeBuilding(cx, cz, nx, nz, floors, rng) {
+  _makeBuilding(cx, cz, nx, nz, floors, rng, look) {
     const w = nx * P, d = nz * P;
     const x0 = cx - w / 2, z0 = cz - d / 2, x1 = x0 + w, z1 = z0 + d;
     const base = this.world.heightAt(cx, cz) + 0.12;
-    const color = PALETTE[Math.floor(rng() * PALETTE.length)];
+    const pick = Math.floor(rng() * PALETTE.length), color = PALETTE[look === undefined ? pick : [0, 2, 5, 6, 3][look]];
     const slabColor = 0xa8a397;
     const bld = {
       cx, cz, x0, z0, x1, z1, base, floors, color, nx, nz,
@@ -320,13 +324,13 @@ export class Buildings {
   _buildMesh() {
     const geo = new THREE.BoxGeometry(1, 1, 1);
     const T = this.world.tex, wall = { map: T.plaster, normalMap: T.plasterN, normalScale: 1, scale: 0.33 };
-    this.mat = worldUVMaterial(!this.world.hd ? wall : { ...wall, brick: { map: T.brick, normalMap: T.brickN, noise: noiseTexture() } });
-    const mats = {
+    this.mat = this.mats ? this.mats.main : worldUVMaterial(!this.world.hd ? wall : { ...wall, brick: { map: T.brick, normalMap: T.brickN, noise: noiseTexture() } });
+    const mats = this.mats || (this.mats = {
       main: this.mat, trim: worldUVMaterial(wall),
       // the glass reflects the sky and lets you see who is in the room
       glass: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.05, metalness: 0.9, transparent: true, opacity: 0.5, depthWrite: false }),
       metal: new THREE.MeshStandardMaterial({ map: this.world.tex.metal, color: 0xffffff, roughness: 0.6, metalness: 0.35 }),
-    };
+    });
     const col = new THREE.Color();
     for (const k of Object.keys(this.layers)) {
       const L = this.layers[k];

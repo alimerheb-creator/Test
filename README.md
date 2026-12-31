@@ -772,6 +772,32 @@ MOD FILE: the RESEARCH screen shows ∞ RP, silver and gold (what you unlock sta
 your aircraft take no damage and never run out of ammo, missiles, torpedoes, bombs or flares. Remove it to play
 normally.
 
+## Build Map: your own battlefields
+
+**BUILD MAP** on the main menu makes a map of your own from the game's parts, and gives it an **ID** when you release it,
+so anyone can play it.
+
+- **NEW MAP** asks for a name, the land (grass, hills, desert, snow, island), the time (day, sunset, cloudy, night), the
+  size and how many wild trees there are. Then you fly over the land and build.
+- **Parts**: walls, windows, doorways, low walls, floors, stairs, pillars and blocks in four materials; four sizes of
+  house and two towers (they come apart in battle like all the others); sandbags, road blocks, crates, containers,
+  wrecks, barrels, tyres and ammo chests; trees and rocks; one to six flags and the two bases. Walls and floors snap
+  together and on top of each other. The number at the top says how full the map is: the limit keeps every map light
+  enough for a phone.
+- **On a computer**: click to place (hold to draw a row), right click deletes, **R** turns, **F** changes the material,
+  **E** moves a part, **Q** picks the same part, **Z** undoes, **Space** and **C** go up and down, **Shift** is faster,
+  the wheel and **1–5** pick parts, **Tab** frees the mouse. **On a phone or tablet**: the buttons on the right.
+- Maps save by themselves. **PLAY IT** starts a battle on the map; **BACK TO BUILDING** in the pause menu returns.
+  The map also shows up in NORMAL's MAP row, so it can be played in every NORMAL mode.
+- **RELEASE** puts the map on the game's server and gives it an ID such as 1234-5678-9012. Others type it under **BUILD
+  MAP → PLAY BY ID**. You can release changes later under the same ID. Released maps show your player name.
+- **Online**: host a game on a map you released, and friends who join get a **GET THIS MAP AND JOIN** button.
+- Releasing and playing by ID need the apps (Android, Windows, iPhone/iPad): the claude.ai page can't reach the server.
+  Building and playing your own maps works everywhere.
+
+A map is plain data (`js/mapformat.js` checks every one, in the game and on the server), never a script. The server keeps
+them in a Durable Object, [`server/src/maps.js`](server/src/maps.js).
+
 ## Account and tutorial
 
 The first time the game starts it asks you to **sign in** or **create an account** (email, password and a username),
@@ -1003,6 +1029,10 @@ The game is split into small ES modules under `js/`:
 | `util.js` | Math, noise and geometry helpers |
 | `post.js` | HDR post-processing: bloom, lens flare, tone mapping, grading, damage effects |
 | `grass.js` | GPU-instanced grass that follows the camera |
+| `mapformat.js` | What a map built in the game may hold: the parts, their sizes and limits, and the check every map goes through (the server uses it too) |
+| `builder.js` | The map builder: flying, placing, snapping, undo, the part pictures |
+| `mymaps.js` | The BUILD MAP screen: your maps, playing, releasing, playing by ID |
+| `ownmap.js` | Turns a built map into the game's map tables |
 | `mods.js` | Mod loader: validation, maps, custom weapon models, applying/undoing mods, script hooks and API |
 
 The Android wrapper lives in `android/`: `MainActivity.java` hosts the game in a full-screen WebView and

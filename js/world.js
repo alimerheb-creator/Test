@@ -5,6 +5,7 @@ import { fbm2, noise2, smoothstep, lerp, clamp, mulberry32, segDist2, rayAABB } 
 import { makeTextures, worldUVMaterial, photoTex, leafTexture } from './textures.js';
 import { sceneryParts, propSize } from './scenery.js';
 import { AIR, AIR_GLSL, LAND, landLit, linearFog } from './air.js';
+import { PARTS, BASE_CLEAR, TREE_SIZE, ROCK_SIZE } from './mapformat.js';
 
 // ---------------------------------------------------------------- vegetation shapes
 // Small, smooth-shaded shapes with vertex colours for self-shadowing (darker underneath and inside), drawn
@@ -480,6 +481,7 @@ export class World {
   isWater(x, z) { const w = this.water; return w !== null && this.heightAt(x, z) < w; }
 
   _setupZones() {
+    if (MAP.own) return;  // (a map built in the game: the land stays as it is wherever its flags and houses go)
     for (const f of FLAGS) {
       this.flatZones.push({ x: f.x, z: f.z, r0: f.flat, r1: f.flat + 34, h: this._raw(f.x, f.z), town: f.town ? 1 : 0.7 });
     }
@@ -1436,6 +1438,7 @@ export class World {
   // bare patches a few metres across, where the earth shows between the grass
   _bare(x, z) { return smoothstep(0.02, -0.26, fbm2(x * 0.075 + 7, z * 0.075, 2)); }
   grassDensity(x, z) {
+    if (this._cover && this._covered(x, z) === 2) return 0;
     let d = 1 - smoothstep(0.05, 0.34, fbm2(x * 0.011 + 40, z * 0.011 - 20, 3)) * 0.9;
     d -= this._bare(x, z) * 0.95;
     if (d <= 0) return 0;
@@ -1556,7 +1559,7 @@ export class World {
     // the crowns sway in the wind (each tree a little out of step with its neighbours); a winter mission can lay snow
     // on them (snowU); foliage cards keep their soft outward normals on both sides
     this.windU = { value: 0 };
-    this.snowU = { value: 0 };
+    this.snowU = { value: MAP.snow || 0 };
     const sway = (m, cards) => {
       m.onBeforeCompile = (shader) => {
         landLit(shader);
@@ -1614,15 +1617,19 @@ export class World {
       spots.push({ x, z, y, pine: rng() < 0.6, h: 5 + rng() * 6.5, inside });
     }
     const pines = spots.filter((s) => s.pine), leafs = spots.filter((s) => !s.pine);
-    this.trunkMesh = new THREE.InstancedMesh(trunkGeo, trunkMat, Math.max(1, spots.length));
-    this.pineMesh = new THREE.InstancedMesh(pineGeo, pineMat, Math.max(1, pines.length));
-    this.leafMesh = new THREE.InstancedMesh(leafGeo, leafMat, Math.max(1, leafs.length));
+    // (a map built in the game brings trees of its own: room for them too)
+    const own = MAP.own ? (this.game.building ? PARTS.fir.max + PARTS.leaf.max : MAP.own.parts.filter((p) => PARTS[p[0]].tree).length) : 0;
+    this.trunkMesh = new THREE.InstancedMesh(trunkGeo, trunkMat, Math.max(1, spots.length + own));
+    this.pineMesh = new THREE.InstancedMesh(pineGeo, pineMat, Math.max(1, pines.length + own));
+    this.leafMesh = new THREE.InstancedMesh(leafGeo, leafMat, Math.max(1, leafs.length + own));
     if (hd) { this.pineMesh.customDepthMaterial = cardDepth(V.needles); this.leafMesh.customDepthMaterial = cardDepth(V.leaves); }
+    this.trunkMesh.count = this.pineMesh.count = this.leafMesh.count = 0;
     const col = new THREE.Color();
-    let pi = 0, li = 0;
-    spots.forEach((s, i) => {
+    // one more tree: s where it stands, its height and kind; r and h2 the random streams it takes its turn and colours from
+    const plant = this._plant = (s, r, h2) => {
+      const i = this.trunkMesh.count++;
       dummy.position.set(s.x, s.y - 0.3, s.z);
-      dummy.rotation.set(0, rng() * 6.28, 0);
+      dummy.rotation.set(0, r() * 6.28, 0);
       dummy.scale.set(1, s.h * (s.pine ? 0.35 : 0.55), 1);
       dummy.updateMatrix();
       this.trunkMesh.setMatrixAt(i, dummy.matrix);
@@ -1631,26 +1638,26 @@ export class World {
         dummy.position.set(s.x, s.y + s.h * 0.2, s.z);
         dummy.scale.set(s.h * 0.24, s.h * 0.85, s.h * 0.24);
         dummy.updateMatrix();
-        this.pineMesh.setMatrixAt(pi, dummy.matrix);
-        col.setHSL(0.26 + rng() * 0.05, 0.28 + rng() * 0.12, 0.2 + rng() * 0.06);
-        if (hd) col.setHSL(0.24 + hrng() * 0.07, 0.22 + hrng() * 0.12, 0.8 + hrng() * 0.17);
-        this.pineMesh.setColorAt(pi, col);
-        t.crown = this.pineMesh; t.crownIdx = pi++;
+        col.setHSL(0.26 + r() * 0.05, 0.28 + r() * 0.12, 0.2 + r() * 0.06);
+        if (hd) col.setHSL(0.24 + h2() * 0.07, 0.22 + h2() * 0.12, 0.8 + h2() * 0.17);
+        t.crown = this.pineMesh;
       } else {
         dummy.position.set(s.x, s.y + s.h * 0.62, s.z);
         dummy.scale.set(s.h * 0.3, s.h * 0.26, s.h * 0.3);
         dummy.updateMatrix();
-        this.leafMesh.setMatrixAt(li, dummy.matrix);
-        col.setHSL(0.2 + rng() * 0.07, 0.3 + rng() * 0.15, 0.24 + rng() * 0.08);
-        if (hd) { if (hrng() < 0.08) col.setRGB(1.05, 0.86, 0.5); else col.setHSL(0.2 + hrng() * 0.1, 0.25 + hrng() * 0.2, 0.78 + hrng() * 0.2); }
-        this.leafMesh.setColorAt(li, col);
-        t.crown = this.leafMesh; t.crownIdx = li++;
+        col.setHSL(0.2 + r() * 0.07, 0.3 + r() * 0.15, 0.24 + r() * 0.08);
+        if (hd) { if (h2() < 0.08) col.setRGB(1.05, 0.86, 0.5); else col.setHSL(0.2 + h2() * 0.1, 0.25 + h2() * 0.2, 0.78 + h2() * 0.2); }
+        t.crown = this.leafMesh;
       }
+      t.crownIdx = t.crown.count++;
+      t.crown.setMatrixAt(t.crownIdx, dummy.matrix);
+      t.crown.setColorAt(t.crownIdx, col);
       t.crownM = dummy.matrix.clone();
       if (s.inside) t.box = this.addBox(s.x - 0.3, s.y - 1, s.z - 0.3, s.x + 0.3, s.y + s.h * 0.5, s.z + 0.3, { mat: 'wood', tree: this.trees.length });
       this.trees.push(t);
-    });
-    this.trunkMesh.count = spots.length; this.pineMesh.count = pines.length; this.leafMesh.count = leafs.length;
+      return t;
+    };
+    for (const s of spots) plant(s, rng, hrng);
     for (const m of [this.trunkMesh, this.pineMesh, this.leafMesh]) {
       m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
@@ -1681,6 +1688,7 @@ export class World {
       dummy.scale.set(s * (1 + rng() * 0.6), s * 0.65, s);
       dummy.updateMatrix();
       this.bushMesh.setMatrixAt(placed, dummy.matrix);
+      if (MAP.own) (this._bushes ||= []).push({ x, z, m: dummy.matrix.clone() });
       col.setHSL(0.18 + rng() * 0.08, 0.25 + rng() * 0.15, 0.22 + rng() * 0.1);
       if (hd) col.setHSL(0.18 + hrng() * 0.1, 0.25 + hrng() * 0.2, 0.74 + hrng() * 0.2);
       this.bushMesh.setColorAt(placed, col);
@@ -1696,8 +1704,25 @@ export class World {
     const rockMat = hd ? Object.assign(worldUVMaterial({ map: this.tex.rock, normalMap: this.tex.rockN, normalScale: 0.9, scale: 0.3, roughness: 1, color: 0xcdc6ba }), { vertexColors: true, flatShading: true }) : new THREE.MeshStandardMaterial({ color: 0x8f887c, roughness: 0.95, flatShading: true });
     const rockCount = Math.round(190 * VEGETATION.rocks * clamp(areaOut, 1, 4)), rocksIn = Math.round(140 * VEGETATION.rocks * clamp(areaIn, 1, 4));
     if (!hd) rockMat.onBeforeCompile = this.landLit;
-    this.rockMesh = new THREE.InstancedMesh(rockGeo2, rockMat, Math.max(1, rockCount));
+    const ownRocks = MAP.own ? (this.game.building ? PARTS.rock.max : MAP.own.parts.filter((p) => PARTS[p[0]].rock).length) : 0;
+    this.rockMesh = new THREE.InstancedMesh(rockGeo2, rockMat, Math.max(1, rockCount + ownRocks));
+    this._rocks = [];
     placed = 0; tries = 0;
+    this.rockMesh.count = 0;
+    const rock = this._rock = (x, y, z, s, r, solid) => {
+      const i = this.rockMesh.count++, sy = s * (0.5 + r() * 0.4);
+      dummy.position.set(x, y + sy * 0.3, z);
+      dummy.rotation.set(r() * 0.5, r() * 6.28, r() * 0.5);
+      dummy.scale.set(s, sy, s * (0.8 + r() * 0.4));
+      dummy.updateMatrix();
+      this.rockMesh.setMatrixAt(i, dummy.matrix);
+      const g = 0.38 + r() * 0.12;
+      col.setRGB(g * 1.02, g, g * 0.95);
+      if (hd) col.multiplyScalar(1.15);
+      this.rockMesh.setColorAt(i, col);
+      const k = s * 0.72, box = solid ? this.addBox(x - k, y - 1, z - k, x + k, y + sy * 1.05, z + k, { mat: 'rock' }) : null;
+      if (MAP.own) this._rocks.push({ x, z, r: k, i, box, m: dummy.matrix.clone() });
+    };
     while (placed < rockCount && tries < 8000 * clamp(areaOut, 1, 4)) {
       tries++;
       const inside = placed < rocksIn;
@@ -1709,24 +1734,9 @@ export class World {
       if (inside && this._roadDist(x, z) < 6) continue;
       const y = this.heightAt(x, z);
       if (wet(y) && inside) continue;
-      const s = inside ? 0.7 + rng() * 1.8 : 2 + rng() * 6;
-      const sy = s * (0.5 + rng() * 0.4);
-      dummy.position.set(x, y + sy * 0.3, z);
-      dummy.rotation.set(rng() * 0.5, rng() * 6.28, rng() * 0.5);
-      dummy.scale.set(s, sy, s * (0.8 + rng() * 0.4));
-      dummy.updateMatrix();
-      this.rockMesh.setMatrixAt(placed, dummy.matrix);
-      const g = 0.38 + rng() * 0.12;
-      col.setRGB(g * 1.02, g, g * 0.95);
-      if (hd) col.multiplyScalar(1.15);
-      this.rockMesh.setColorAt(placed, col);
-      if (inside) {
-        const r = s * 0.72;
-        this.addBox(x - r, y - 1, z - r, x + r, y + sy * 1.05, z + r, { mat: 'rock' });
-      }
+      rock(x, y, z, inside ? 0.7 + rng() * 1.8 : 2 + rng() * 6, rng, inside);
       placed++;
     }
-    this.rockMesh.count = placed;
     this.rockMesh.castShadow = true;
     this.rockMesh.receiveShadow = true;
     this.rockMesh.frustumCulled = false;
@@ -1811,7 +1821,7 @@ export class World {
 
   resetTrees() {
     for (const t of this.trees) {
-      if (t.alive) continue;
+      if (t.alive || t.gone) continue;
       t.alive = true;
       this.trunkMesh.setMatrixAt(t.trunk, t.trunkM);
       t.crown.setMatrixAt(t.crownIdx, t.crownM);
@@ -1824,7 +1834,7 @@ export class World {
 
   // ---------------------------------------------------------------- props
   _prop(kind, cx, cy, cz, sx, sy, sz, color, mat, collide = true) {
-    this._propList[kind].push({ cx, cy, cz, sx, sy, sz, color });
+    (this._propList[kind] ||= []).push({ cx, cy, cz, sx, sy, sz, color });
     if (collide) this.addBox(cx - sx / 2, cy - sy / 2, cz - sz / 2, cx + sx / 2, cy + sy / 2, cz + sz / 2, { mat });
   }
 
@@ -1940,6 +1950,7 @@ export class World {
     this.hd = this.game.qualityName() !== 'low';
     const rng = this.rng;
     const cColors = [0x8a3b2a, 0x2f5d7c, 0x3f6b3a, 0xa0782d, 0x6b6f73, 0x7b2f2f];
+    if (MAP.own) { this.ownParts(MAP.own.parts); return; }
     this._mapProps();
     if (MAP.randomProps === false) { this._flushProps(); return; }
     for (const f of FLAGS) {
@@ -2005,29 +2016,181 @@ export class World {
     }
   }
 
-  _flushProps() {
-    const unit = new THREE.BoxGeometry(1, 1, 1);
-    const mats = {
-      concrete: worldUVMaterial({ map: this.tex.concrete, normalMap: this.tex.concreteN, normalScale: 0.8, scale: 0.35 }),
-      metal: worldUVMaterial({ map: this.tex.metal, normalMap: this.tex.metalN, normalScale: 0.9, scale: 0.4, roughness: 0.62, metalness: 0.35 }),
-      sand: worldUVMaterial({ map: this.tex.sandbag, normalMap: this.tex.sandbagN, scale: 0.9, roughness: 1 }),
-      wood: new THREE.MeshStandardMaterial({ color: 0xffffff, map: this.tex.crate, normalMap: this.tex.crateN, roughness: 0.88 }),
-    };
-    const m4 = new THREE.Matrix4(), col = new THREE.Color();
+  // what a kind of prop is drawn with: its shape and material (made once)
+  _propKit(kind) {
+    const K = this._kits || (this._kits = {}), T = this.tex;
+    if (K[kind]) return K[kind];
+    const mat = {
+      concrete: () => worldUVMaterial({ map: T.concrete, normalMap: T.concreteN, normalScale: 0.8, scale: 0.35 }),
+      metal: () => worldUVMaterial({ map: T.metal, normalMap: T.metalN, normalScale: 0.9, scale: 0.4, roughness: 0.62, metalness: 0.35 }),
+      sand: () => worldUVMaterial({ map: T.sandbag, normalMap: T.sandbagN, scale: 0.9, roughness: 1 }),
+      wood: () => new THREE.MeshStandardMaterial({ color: 0xffffff, map: T.crate, normalMap: T.crateN, roughness: 0.88 }),
+      brick: () => worldUVMaterial({ map: T.brick, normalMap: T.brickN, normalScale: 1, scale: 0.45 }),
+      plaster: () => worldUVMaterial({ map: T.plaster, normalMap: T.plasterN, normalScale: 1, scale: 0.33 }),
+    }[kind];
+    if (mat) K.unit ||= new THREE.BoxGeometry(1, 1, 1);
+    return (K[kind] = mat ? [K.unit, mat()] : sceneryParts(kind, T, this.hd));
+  }
+
+  // draws everything on the list, each kind in one go. ghost: a material to draw it all with instead (what you are about
+  // to place, in the map builder)
+  _flushProps(into = this.scene, ghost = null) {
+    const m4 = new THREE.Matrix4(), col = new THREE.Color(), out = [];
     const q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3();
     for (const kind of Object.keys(this._propList)) {
       const list = this._propList[kind];
       if (!list.length) continue;
-      const [geo, mat] = mats[kind] ? [unit, mats[kind]] : sceneryParts(kind, this.tex, this.hd);
-      const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+      const [geo, mat] = this._propKit(kind);
+      const mesh = new THREE.InstancedMesh(geo, ghost || mat, list.length);
       list.forEach((it, i) => {
         if (!it.m) m4.compose(p.set(it.cx, it.cy, it.cz), q, s.set(it.sx, it.sy, it.sz));
         mesh.setMatrixAt(i, it.m || m4);
-        mesh.setColorAt(i, col.set(it.color));
+        if (!ghost) mesh.setColorAt(i, col.set(it.color));
       });
-      mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
-      this.scene.add(mesh);
+      mesh.castShadow = mesh.receiveShadow = !ghost; mesh.frustumCulled = false;
+      into.add(mesh);
+      out.push(mesh);
     }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- maps built in the game (see mapformat.js)
+  // All the parts of such a map but its houses and towers (buildings.js and towers.js put those up). While you build, the
+  // map builder calls it again after every change
+  ownParts(parts) {
+    const T = this.trunkMesh, F = this.pineMesh, L = this.leafMesh, R = this.rockMesh;
+    const O = this._own || (this._own = { boxes: [], meshes: [], trees: this.trees.length, t: T.count, f: F.count, l: L.count, rocks: this._rocks.length, r: R.count });
+    if (O.boxes.length) {
+      for (const b of O.boxes) { this.disableBox(b); b.gone = true; }
+      this.boxes = this.boxes.filter((b) => !b.gone);
+      O.boxes = [];
+    }
+    for (const m of O.meshes) { m.removeFromParent(); m.dispose(); }
+    this.trees.length = O.trees; T.count = O.t; F.count = O.f; L.count = O.l;
+    this._rocks.length = O.rocks; R.count = O.r;
+    this._propList = {};
+    const n = this._coverN = PLAY_HALF * 2;
+    if (this._cover) this._cover.fill(0); else this._cover = new Uint8Array(n * n);
+    for (const p of parts) {
+      const at = this.boxes.length;
+      this._ownPart(p[0], p[1], p[2], p[3], p[4], p[5]);
+      for (let i = at; i < this.boxes.length; i++) { this.boxes[i].part = p; O.boxes.push(this.boxes[i]); }
+    }
+    this._clearWild(O);
+    O.meshes = this._flushProps();
+    for (const m of [T, F, L, R]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+  }
+
+  // marks the ground round a part: 1 keeps the wild trees and rocks off it, 2 the grass too
+  _coverRect(x, z, hx, hz, v) {
+    const C = this._cover, n = this._coverN, h = PLAY_HALF;
+    const x0 = Math.max(0, Math.floor(x - hx + h)), x1 = Math.min(n - 1, Math.floor(x + hx + h)), z0 = Math.max(0, Math.floor(z - hz + h)), z1 = Math.min(n - 1, Math.floor(z + hz + h));
+    for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) if (C[j * n + i] < v) C[j * n + i] = v;
+  }
+
+  _covered(x, z) {
+    const i = Math.floor(x + PLAY_HALF), j = Math.floor(z + PLAY_HALF), n = this._coverN;
+    return i < 0 || j < 0 || i >= n || j >= n ? 0 : this._cover[j * n + i];
+  }
+
+  // the trees, rocks and bushes that grew where something stands now go; the ones whose place is free again come back
+  _clearWild(O) {
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < O.trees; i++) {
+      const t = this.trees[i], gone = this._covered(t.x, t.z) > 0;
+      if (gone === !!t.gone) continue;
+      t.gone = gone; t.alive = !gone;
+      this.trunkMesh.setMatrixAt(t.trunk, gone ? zero : t.trunkM);
+      t.crown.setMatrixAt(t.crownIdx, gone ? zero : t.crownM);
+      if (t.box) { if (gone) this.disableBox(t.box); else this.enableBox(t.box); }
+    }
+    for (let i = 0; i < O.rocks; i++) {
+      const k = this._rocks[i], gone = !!k.box && (this._covered(k.x, k.z) > 0 || this._covered(k.x - k.r, k.z) > 1 || this._covered(k.x + k.r, k.z) > 1 || this._covered(k.x, k.z - k.r) > 1 || this._covered(k.x, k.z + k.r) > 1);
+      if (gone === !!k.gone) continue;
+      k.gone = gone;
+      this.rockMesh.setMatrixAt(k.i, gone ? zero : k.m);
+      if (gone) this.disableBox(k.box); else this.enableBox(k.box);
+    }
+    (this._bushes || []).forEach((b, i) => {
+      const gone = this._covered(b.x, b.z) > 0;
+      if (gone === !!b.gone) return;
+      b.gone = gone;
+      this.bushMesh.setMatrixAt(i, gone ? zero : b.m);
+      this.bushMesh.instanceMatrix.needsUpdate = true;
+    });
+  }
+
+  // One part: its foot at y, turned by r quarter turns. ghost: only what it looks like, standing on level ground at 0
+  _ownPart(kind, x, z, y, r, look, ghost = false) {
+    const D = PARTS[kind], odd = r % 2 === 1, yaw = r * Math.PI / 2, ground = ghost ? 0 : this.heightAt(x, z);
+    if (D.ground) {
+      if (ghost) return;
+      const seed = (k) => mulberry32((((Math.round(x * 10) * 73856093) ^ (Math.round(z * 10) * 19349663)) + k) >>> 0);
+      const box = D.house ? [D.house[0] * 2.5, D.house[1] * 2.5] : D.tower;
+      if (box) { const hx = (odd ? box[1] : box[0]) / 2, hz = (odd ? box[0] : box[1]) / 2; this._coverRect(x, z, hx + 3.5, hz + 3.5, 1); this._coverRect(x, z, hx + 0.8, hz + 0.8, 2); }
+      else if (D.tree) { const rnd = seed(1); this._plant({ x, z, y: ground, pine: kind === 'fir', h: (6.5 + rnd() * 3) * TREE_SIZE[look], inside: true }, rnd, seed(2)); }
+      else if (D.rock) this._rock(x, ground, z, ROCK_SIZE[look], seed(3), true);
+      else { const c = { flag: 5, clear: 1.6 }[kind] || BASE_CLEAR; this._coverRect(x, z, c, c, 1); }
+      return;
+    }
+    const [w, h, d] = D.size, hx = (odd ? d : w) / 2, hz = (odd ? w : d) / 2;
+    if (!ghost && y < ground + 1.2) { this._coverRect(x, z, hx + 1.5, hz + 1.5, 1); this._coverRect(x, z, hx + 0.5, hz + 0.5, 2); }
+    if (D.tile) {
+      const [m, col, snd] = [['concrete', 0xb4ada1, 'concrete'], ['brick', 0xe2d2c2, 'plaster'], ['metal', 0x8b959b, 'metal'], ['plaster', 0xe3d6bf, 'plaster']][look];
+      // where the ground falls away its foot goes down into the earth
+      let foot = 0;
+      if (!ghost && y < ground + 0.4) foot = clamp(y + 0.1 - Math.min(this.heightAt(x - hx, z - hz), this.heightAt(x + hx, z - hz), this.heightAt(x - hx, z + hz), this.heightAt(x + hx, z + hz)), 0, 2.5);
+      const c = [1, 0, -1, 0][r], s = [0, 1, 0, -1][r];
+      // a box in the part's own metres: a across, b up, c deep
+      const box = (a0, b0, c0, a1, b1, c1) => {
+        const ax = x + a0 * c + c0 * s, az = z - a0 * s + c0 * c, bx = x + a1 * c + c1 * s, bz = z - a1 * s + c1 * c;
+        this._prop2(m, Math.min(ax, bx), y + b0, Math.min(az, bz), Math.max(ax, bx), y + b1, Math.max(az, bz), col, snd, !ghost);
+      };
+      // (walls overlap at their joints and corners: a hair's difference in size between the two directions and the four
+      // materials keeps two faces from lying in the same place and flickering)
+      const wallish = kind === 'wall' || kind === 'win' || kind === 'door' || kind === 'half';
+      const u = w / 2 - (wallish && odd ? 0.02 : 0), v = d / 2 + (wallish ? (odd ? 0.02 : 0) + look * 0.006 : 0), hh = h + (wallish ? look * 0.004 + (odd ? 0.002 : 0) : 0);
+      if (kind === 'win') { box(-u, -foot, -v, u, 1, v); box(-u, 2.2, -v, u, hh, v); box(-u, 1, -v, -1, 2.2, v); box(1, 1, -v, u, 2.2, v); }
+      else if (kind === 'door') { box(-u, -foot, -v, -0.85, hh, v); box(0.85, -foot, -v, u, hh, v); box(-0.85, 2.4, -v, 0.85, hh, v); }
+      else if (kind === 'stair') { for (let k = 0; k < 9; k++) box(-u, -foot, v - ((k + 1) * d) / 9, u, ((k + 1) * h) / 9, v - (k * d) / 9); }
+      else box(-u, -foot, -v, u, hh, v);
+      return;
+    }
+    const solid = (cy, sx, sy, sz, mat) => { if (!ghost) this._solid(x, y + cy, z, odd ? sz : sx, sy, odd ? sx : sz, mat); };
+    if (kind === 'bags') {
+      if (this.hd) { this._stand('bags5', x, y - 0.03, z, yaw); solid(0.45, 3.2, 0.95, 0.8, 'sand'); }
+      else this._prop('sand', x, y + 0.45, z, hx * 2, 0.95, hz * 2, 0xffffff, 'sand', !ghost);
+    } else if (kind === 'barrier') {
+      const [BL, BH, BD] = propSize('barrier');
+      for (const k of [-0.75, 0.75]) this._stand('barrier', odd ? x : x + k, y - 0.04, odd ? z + k : z, (odd ? Math.PI / 2 : 0) + (k > 0 ? Math.PI : 0), [1.5 / BL, 0.97 / BH, 0.56 / BD]);
+      solid(0.45, 3, 0.9, 0.6, 'concrete');
+    } else if (kind === 'crate') this._prop('wood', x, y + 0.6, z, 1.2, 1.2, 1.2, [0xc4ad8c, 0x93a06e, 0xa8a084][look], 'wood', !ghost);
+    else if (kind === 'cont') {
+      this._stand('container', x, y - 0.02, z, yaw, 1, [0x8a3b2a, 0x2f5d7c, 0x3f6b3a, 0xa0782d, 0x6b6f73, 0xc9c6bd][look]);
+      solid(1.3, 6.06, 2.6, 2.44, 'metal');
+    } else if (kind === 'car') {
+      let tip = null;
+      if (!ghost && Math.abs(y - ground) < 0.3) {
+        const e = 1.2, up = new THREE.Vector3(this.heightAt(x - e, z) - this.heightAt(x + e, z), e * 2, this.heightAt(x, z - e) - this.heightAt(x, z + e)).normalize();
+        tip = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+      }
+      this._stand('car', x, y - 0.03, z, yaw + Math.PI / 2, 0.98, [0xffffff, 0xc4ccb4, 0xd6c6ae, 0xaab4c0][look], tip);
+      solid(0.6, 4.3, 0.95, 1.8, 'metal'); solid(1.24, 2.3, 0.4, 1.45, 'metal');
+    } else if (kind === 'barrel') { this._stand('barrel', x, y - 0.02, z, yaw, 1, [0x56613f, 0x4d5a66, 0x6b5b45, 0x8a3a2a][look]); solid(0.42, 0.54, 0.86, 0.54, 'metal'); }
+    else if (kind === 'tyres') {
+      const flat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+      for (let k = 0; k < 4; k++) this._stand('tyre', x + [0.03, -0.04, 0.02, -0.02][k], y + 0.06 + k * 0.165, z - 0.3 + [-0.02, 0.03, 0.04, -0.03][k], 0, 1, 0xffffff, flat);
+      solid(0.33, 0.58, 0.66, 0.58, 'dirt');
+    } else {
+      const [CL, CH, CD] = propSize('chest');
+      this._stand('chest', x, y - 0.02, z, yaw, 1, 0x93a06e);
+      solid(CH / 2 - 0.02, CL, CH, CD, 'wood');
+    }
+  }
+
+  _prop2(kind, x0, y0, z0, x1, y1, z1, color, mat, collide) {
+    (this._propList[kind] ||= []).push({ cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, cz: (z0 + z1) / 2, sx: x1 - x0, sy: y1 - y0, sz: z1 - z0, color });
+    if (collide) this.addBox(x0, y0, z0, x1, y1, z1, { mat });
   }
 
   // ---------------------------------------------------------------- collision grid
