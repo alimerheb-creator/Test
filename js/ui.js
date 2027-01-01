@@ -560,6 +560,9 @@ export class UI {
     this.mapT -= dt;
     if (this.mapT > 0) return;
     this.mapT = 0.15;
+    // (the picked class's guns are made here, one at a time, not in the fight)
+    const kit = CLASSES[this.selectedClass];
+    if (dt > 0 && kit) g.playerCtl.ready([WEAPONS[kit.primary], WEAPONS[kit.secondary], GADGETS[kit.gadget]].map((q) => q && q.model).concat(g.launchers.kinds()));
     this.points = g.mode.spawnPoints(P.team, true).filter((p) => p.type !== 'squad' || p.safe || true);
     if (!this.points.some((p) => p.id === this.selectedSpawn)) this.selectedSpawn = 'HQ';
     this._renderSpawnList();

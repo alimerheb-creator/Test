@@ -46,6 +46,9 @@ export class Launchers {
     return P && P.state === 'alive' && !P.vehicle && !P.ride && P.slot === 2 && P.gadget && P.gadget.guided ? P.gadget : null;
   }
 
+  // The missiles you'd get, by their models
+  kinds() { return (LAUNCHER_KITS[this.game.settings.launcher] || LAUNCHER_KITS.both).map(([id]) => GADGETS[id] && GADGETS[id].model); }
+
   // On deploying: a fresh kit. (Not in campaign missions, or in a mode that takes your gadget away)
   equip(P) {
     this.clear();

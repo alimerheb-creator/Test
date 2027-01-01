@@ -68,7 +68,7 @@ export function useGun(vm) {
   const at = used.indexOf(m);
   if (at >= 0) used.splice(at, 1);
   used.unshift(m);
-  while (used.length > 3) { const o = used.pop(); o.userData.pic.dispose(); if (o.normalMap) o.normalMap.dispose(); }
+  while (used.length > 4) { const o = used.pop(); o.userData.pic.dispose(); if (o.normalMap) o.normalMap.dispose(); }
 }
 
 // Joins the gun's pieces and paints them. g: the gun's group, parts: its moving parts, M: the game's gun materials.

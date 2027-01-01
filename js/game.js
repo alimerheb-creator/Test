@@ -400,6 +400,7 @@ export class Game extends Emitter {
     P.spawn(sp.x, sp.y, sp.z, sp.yaw);
     this.launchers.equip(P);
     this.playerCtl.attach(P);
+    this.playerCtl.ready([...P.guns.map((q) => q.def.model), P.gadget && P.gadget.model, ...this.launchers.bag.map((b) => b.def.model)], true);
     this.input.resetToggles();
     this.state = 'playing';
     this.ui.show(null);

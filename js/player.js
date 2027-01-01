@@ -511,14 +511,27 @@ export class PlayerController {
     return s.guns[s.slot].def.model;
   }
 
+  _vmFor(kind, key) {
+    return this.vmCache[key] || (this.vmCache[key] = typeof kind === 'string' ? buildViewmodel(kind) : buildCustomViewmodel(kind));
+  }
+
+  // Makes the guns you'll carry before you need them (one a call, or all that are left), so switching to one in a fight is instant
+  ready(kinds, all = false) {
+    for (const k of kinds) {
+      const key = typeof k === 'string' ? k : k && k.key;
+      if (!key || key === 'none' || this.vmCache[key]) continue;
+      this._vmFor(k, key);
+      if (!all) return;
+    }
+  }
+
   _setVM() {
     const kind = this._vmKindFor();
     const key = typeof kind === 'string' ? kind : kind.key;
     if (key === this.vmKey) return;
     this.vmKey = key;
     if (this.vm) this.vmRoot.remove(this.vm.group);
-    if (!this.vmCache[key]) this.vmCache[key] = typeof kind === 'string' ? buildViewmodel(kind) : buildCustomViewmodel(kind);
-    this.vm = this.vmCache[key];
+    this.vm = this._vmFor(kind, key);
     useGun(this.vm);
     this.vmRoot.add(this.vm.group);
     this.vm.muzzle.add(this.flash);
