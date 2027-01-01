@@ -2,6 +2,7 @@
 // so the game ships without any image assets.
 import * as THREE from 'three';
 import { PHOTOS } from './photos.js';
+import { GLOVE } from './glove.js';
 import { PROPS } from './props.js';
 import { hash2 } from './util.js';
 
@@ -88,6 +89,7 @@ const photo = {};
 export async function loadPhotos(hi) {
   const big = hi ? 1024 : 512, all = Object.entries(PHOTOS);
   for (const [k, p] of Object.entries(PROPS)) all.push(['prop:' + k, p.map], ['prop:' + k + 'N', p.nor]);
+  all.push(['glove', GLOVE.map], ['gloveN', GLOVE.nor2]);
   await Promise.all(all.map(([k, url]) => new Promise((done) => {
     const im = new Image();
     im.onload = () => {

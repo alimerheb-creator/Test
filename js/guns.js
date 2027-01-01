@@ -269,7 +269,7 @@ function carbine(ctx, o = {}) {
 }
 
 // ---------------------------------------------------------------- the MP7A1 (VX-9 PDW): the compact polymer receiver
-// with a rail along its whole top, the magazine up in the pistol grip, the folding foregrip let down, the stock
+// with a rail along its whole top, the magazine up in the pistol grip, the folding foregrip folded, the stock
 // pulled out on its two rods, a small red dot
 function pdw(ctx) {
   const { M, parts, part, add } = ctx;
@@ -289,10 +289,9 @@ function pdw(ctx) {
   add(pin(4, 50, -60, -16, 0, 12), M.metal);
   // the pistol grip (raked, a palm swell: the magazine goes up inside it)
   add(slab([[-22, -28], [-25, -46, 4], [-31, -60, 6], [-29, -72, 5], [-38, -94], [-46, -116, 4], [-104, -112, 4], [-100, -90], [-90, -62], [-84, -40], [-82, -28]], 33, { R: 3, b: 4.5, bs: 3 }), M.poly);
-  // the folding foregrip let down under the nose
-  add(slab([[110, -24], [134, -24], [132, -40, 3], [137, -94, 6], [116, -100, 6], [111, -40, 3]], 23, { R: 3, b: 4, bs: 3 }), M.poly);
+  // the folding foregrip, folded up under the nose: the left hand lies round it and the handguard
+  add(slab([[50, -26], [136, -26], [137, -34, 5], [124, -39, 4], [62, -38, 6]], 24, { R: 3, b: 4, bs: 3 }), M.poly);
   add(pin(5, 30, 122, -28, 0, 12), M.metal);
-  for (let i = 0; i < 5; i++) add(block(20, 1.6, 23.6, 124 + i * 0.8, -48 - i * 10, 0), M.rubber);
   // the barrel and its muzzle device
   add(lathe([[7, 140], [7, 172], [9.5, 172], [9.5, 194], [6.5, 194]], { seg: 18 }), M.metal);
   add(lathe([[4.5, 172], [4.5, 194.2]], { seg: 12 }), M.dark);

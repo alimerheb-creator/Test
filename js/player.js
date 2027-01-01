@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { MOVE, PLAY_HALF, SCORE, RULES } from './config.js';
 import { clamp, lerp, rand, wrapAngle, yawTo, dirFromAngles } from './util.js';
-import { gunTextures, camoTextures } from './textures.js';
+import { gunTextures, camoTextures, photoTex } from './textures.js';
+import { Hand, setBareHands } from './hands.js';
 import { gunModel } from './guns.js';
 
 const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3(), _m = new THREE.Vector3(), _bs = new THREE.Vector3();
@@ -45,6 +46,9 @@ function vmMats() {
   // coyote tactical gloves with dark cuffs and palms; camouflage sleeves (a mod's plain uniform colour replaces it)
   const camo = camoTextures();
   VM_MATS.glove = new THREE.MeshStandardMaterial({ color: GLOVE, roughness: 0.82, normalMap: camo.normal, normalScale: new THREE.Vector2(0.5, 0.5) });
+  // the hands on the guns (hands.js): its picture is the glove's shade, its leather and its stitching
+  VM_MATS.hand = new THREE.MeshStandardMaterial({ color: GLOVE, map: photoTex('glove'), roughness: 0.84, normalMap: photoTex('gloveN', false) });
+  VM_MATS.hand.color.multiplyScalar(1.35);
   VM_MATS.palm = new THREE.MeshStandardMaterial({ color: 0x262624, roughness: 0.9 });
   VM_MATS.sleeve = new THREE.MeshStandardMaterial({ color: 0xffffff, map: camo.map, normalMap: camo.normal, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.96 });
   VM_MATS.lens = new THREE.MeshBasicMaterial({ color: 0x7fc4a8, transparent: true, opacity: 0.14, depthWrite: false });
@@ -99,12 +103,18 @@ function box(g, mat, sx, sy, sz, x, y, z, rx = 0, ry = 0, rz = 0) {
   return m;
 }
 // a sleeve along +z from the wrist (z = -0.5, narrow) to the elbow (z = 0.5), scaled to its length
+// A sleeve one metre long toward +z, drawn to its length: gathered at the glove's cuff, a few folds, wider at the elbow
 let _sleeveGeo = null;
-const SLEEVE_GEO = () => _sleeveGeo || (_sleeveGeo = new THREE.CylinderGeometry(0.031, 0.04, 1, 22, 1).rotateX(-Math.PI / 2));
-function sleeve(g, a, b, r0, r1) {
-  const d = new THREE.Vector3().subVectors(b, a);
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, d.length(), 22, 1).rotateX(-Math.PI / 2), vmMats().sleeve);
+function SLEEVE_GEO() {
+  if (_sleeveGeo) return _sleeveGeo;
+  const prof = [[0.0005, 0.006], [0.02, 0.006], [0.0285, 0], [0.0335, 0.012], [0.0335, 0.05], [0.0355, 0.075], [0.0345, 0.11], [0.037, 0.16], [0.036, 0.22], [0.039, 0.3], [0.0385, 0.45], [0.042, 0.6], [0.045, 1]];
+  _sleeveGeo = new THREE.LatheGeometry(prof.map(([r, z]) => new THREE.Vector2(r, z - 0.5)), 20).rotateX(Math.PI / 2);
+  return _sleeveGeo;
+}
+function sleeve(g, a, b) {
+  const m = new THREE.Mesh(SLEEVE_GEO(), vmMats().sleeve);
   m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.scale.z = a.distanceTo(b);
   m.lookAt(b);
   g.add(m);
   return m;
@@ -131,12 +141,32 @@ function reflex(g, M, y, z, w = 0.042, h = 0.036) {
 const _wrist = new THREE.Vector3(), _fdir = new THREE.Vector3(), _zAxis = new THREE.Vector3(0, 0, 1);
 function placeForearm(vm) {
   const f = vm.forearm;
-  _wrist.set(-0.03, -0.04, 0.04).add(vm.lh.position);
+  _wrist.copy(vm.hand.wrist).add(vm.hand.position).add(vm.lh.position);
   _fdir.subVectors(vm.elbow, _wrist);
   const len = _fdir.length();
   f.position.copy(_wrist).addScaledVector(_fdir, 0.5);
   f.quaternion.setFromUnitVectors(_zAxis, _fdir.divideScalar(len));
   f.scale.set(1, 1, len);
+}
+
+// Where the hands go, measured on the gun itself (so they fit the mods' guns too): the front of the pistol grip, and the
+// underside of whatever the left hand holds and how wide it is
+const _ray = new THREE.Raycaster();
+function holds(g, parts, { gripZ, foreZ, foreY }) {
+  g.updateMatrixWorld(true);
+  const moving = new Set(['mag', 'bolt', 'slide', 'cover'].map((k) => parts[k])), solid = [];
+  const walk = (o) => { if (moving.has(o)) return; if (o.isMesh && !o.material.transparent) solid.push(o); for (const c of o.children) walk(c); };
+  walk(g);
+  const hit = (x, y, z, dx, dy, dz, ok) => {
+    _ray.ray.origin.set(x, y, z); _ray.ray.direction.set(dx, dy, dz); _ray.far = 0.3;
+    for (const h of _ray.intersectObjects(solid, false)) if (ok(h.point)) return h.point;
+    return null;
+  };
+  const front = hit(0, -0.09, gripZ - 0.13, 0, 0, 1, (p) => p.z > gripZ - 0.06 && p.z < gripZ + 0.005);
+  let under = null, half = 0;
+  for (const x of [-0.012, 0, 0.012]) { const p = hit(x, foreY - 0.15, foreZ, 0, 1, 0, (q) => Math.abs(q.y - foreY) < 0.045); if (p) under = Math.min(under ?? 9, p.y); }
+  if (under != null) for (const d of [-0.03, 0, 0.03]) { const p = hit(-0.2, under + 0.02, foreZ + d, 1, 0, 0, (q) => q.x < 0); if (p) half = Math.max(half, -p.x); }
+  return { grip: front ? front.z - 0.001 : gripZ - 0.046, under: under ?? foreY - 0.005, half };
 }
 
 // A moving part (magazine, bolt, slide, pump, feed cover) that the reload animation can move
@@ -158,6 +188,7 @@ function buildViewmodel(kind) {
   let sightY = 0.08, muzzleZ = -0.6, muzzleY = 0.005;
   let gripZ = 0.07, foreZ = -0.3, foreY = -0.035;
   const offset = new THREE.Vector3();
+  let hands = null;   // where both hands lie under a thing carried on the palms
   // Where the left hand grabs the charging handle / loads shells, and how far the bolt travels back
   let charge = null, port = null, boltTravel = 0.07;
   // the guns modelled in detail (guns.js)
@@ -175,16 +206,18 @@ function buildViewmodel(kind) {
     case 'crate':
       box(g, M.olive, 0.42, 0.26, 0.3, -0.12, -0.08, -0.12);
       box(g, M.tan, 0.43, 0.05, 0.31, -0.12, -0.05, -0.12);
-      sightY = 0.25; muzzleZ = -0.3; gripZ = -0.05; foreZ = -0.12; foreY = -0.06; offset.set(-0.04, -0.02, -0.1);
+      sightY = 0.25; muzzleZ = -0.3; foreZ = -0.12; foreY = -0.06; offset.set(-0.04, -0.02, -0.1);
+      hands = { right: [0.053, -0.21, -0.1], left: [-0.293, -0.21, -0.1] };
       break;
     case 'c4':
       box(g, M.tan, 0.14, 0.05, 0.1, 0, -0.02, -0.05);
       box(g, M.poly, 0.03, 0.03, 0.03, 0.03, 0.01, -0.05);
       box(g, M.dot, 0.012, 0.01, 0.012, 0.03, 0.03, -0.05);
-      sightY = 0.12; muzzleZ = -0.12; gripZ = 0.0; foreZ = -0.2; foreY = -0.1;
+      sightY = 0.12; muzzleZ = -0.12; foreZ = -0.2; foreY = -0.1;
+      hands = { right: [0.034, -0.045, -0.03], left: [-0.034, -0.045, -0.06] };
       break;
   }
-  return finishViewmodel(g, parts, { kind, sightY, muzzleY, muzzleZ, gripZ, foreZ, foreY, offset, charge, port, boltTravel });
+  return finishViewmodel(g, parts, { kind, sightY, muzzleY, muzzleZ, gripZ, foreZ, foreY, offset, charge, port, boltTravel, hands });
 }
 
 export { buildViewmodel };
@@ -228,31 +261,29 @@ function mergeStatic(g, keep) {
 // Hands, forearms, the carried shotgun shell and the muzzle point, shared by built-in and modded guns
 function finishViewmodel(g, parts, o) {
   const M = vmMats();
-  const { kind, sightY, muzzleY, muzzleZ, gripZ, foreZ, foreY, offset, charge, port, boltTravel } = o;
+  const { kind, sightY, muzzleY, muzzleZ, gripZ, foreZ, foreY, offset, charge, port, boltTravel, hands } = o;
   // Hands and forearms reaching back out of frame. The left hand is its own group so it can
   // reach for magazines, charging handles and shells.
-  const rh = new THREE.Vector3(0.0, -0.075, gripZ);
-  box(g, M.glove, 0.055, 0.08, 0.1, rh.x + 0.012, rh.y, rh.z);
-  // the fingers round the front of the grip, the trigger finger along the frame and the thumb over the side
-  for (let i = 0; i < 3; i++) box(g, M.glove, 0.048, 0.018, 0.022, rh.x - 0.002, rh.y + 0.008 - i * 0.021, rh.z - 0.052 + i * 0.006);
-  box(g, M.glove, 0.017, 0.017, 0.052, rh.x - 0.01, rh.y + 0.034, rh.z - 0.075);
-  box(g, M.glove, 0.019, 0.019, 0.055, rh.x + 0.032, rh.y + 0.03, rh.z - 0.03);
-  box(g, M.poly, 0.05, 0.02, 0.06, rh.x + 0.012, rh.y + 0.005, rh.z + 0.02); // knuckle guard
-  box(g, M.palm, 0.062, 0.07, 0.04, rh.x + 0.03, rh.y - 0.014, rh.z + 0.07, -0.5); // the glove's cuff
-  sleeve(g, new THREE.Vector3(0.04, rh.y - 0.03, rh.z + 0.08), new THREE.Vector3(0.13, -0.22, 0.38), 0.034, 0.045);
+  const at = hands ? null : holds(g, parts, o), two = kind === 'pistol' || foreZ > 0;
+  const rightHold = hands ? 'tray' : 'grip', right = new Hand(M.hand, false, rightHold);
+  if (hands) right.position.fromArray(hands.right); else right.position.z = at.grip;
+  g.add(right);
+  const rw = right.wrist.clone().add(right.position);
+  sleeve(g, rw, new THREE.Vector3(0.1, -0.16, 0.3).normalize().multiplyScalar(0.34).add(rw));
   const lhBase = new THREE.Vector3(0.0, foreY, foreZ);
   const lh = new THREE.Group();
   lh.position.copy(lhBase);
-  box(lh, M.glove, 0.06, 0.065, 0.1, -0.012, -0.02, 0);
-  // fingers up the far side of the handguard, the thumb along the near side
-  for (let i = 0; i < 4; i++) box(lh, M.glove, 0.017, 0.05, 0.019, -0.044, 0.006, -0.036 + i * 0.023);
-  box(lh, M.glove, 0.018, 0.018, 0.06, 0.03, 0.01, -0.012);
-  box(lh, M.palm, 0.062, 0.06, 0.035, -0.024, -0.038, 0.048); // the glove's cuff
+  // round the handguard from below, the thumb along the near side; or round the other hand on a pistol
+  const hold = two ? 'wrap' : hands ? 'tray' : at.half > 0.032 ? 'wide' : 'fore';
+  const hand = new Hand(M.hand, true, hold);
+  const held = hands ? new THREE.Vector3().fromArray(hands.left).sub(lhBase) : new THREE.Vector3(0, two ? -foreY : at.under - foreY, two ? at.grip - foreZ : 0);
+  hand.position.copy(held);
+  lh.add(hand);
   // The forearm runs from the wrist to an elbow that stays put (out to the left, as you hold a rifle), so it
   // stretches as the hand moves: a sleeve wider at the elbow
   const forearm = new THREE.Mesh(SLEEVE_GEO(), M.sleeve);
   g.add(forearm);
-  const elbow = new THREE.Vector3(-0.22, -0.34, 0.15);
+  const elbow = new THREE.Vector3(hands ? hands.left[0] - 0.14 : -0.22, hands ? -0.42 : -0.34, Math.max(0.15, two ? 0.46 : foreZ + 0.44));
   g.add(lh);
   // A shotgun shell the left hand carries while loading
   const shell = new THREE.Group();
@@ -261,23 +292,35 @@ function finishViewmodel(g, parts, o) {
   brass.position.y = -0.03;
   shell.add(hull, brass);
   shell.rotation.x = Math.PI / 2;
-  shell.position.set(0.0, 0.02, -0.03);
+  shell.position.set(0.0, 0.028, -0.012);
   shell.visible = false;
   lh.add(shell);
 
   const muzzle = new THREE.Object3D();
   muzzle.position.set(0, muzzleY, muzzleZ);
   g.add(muzzle);
+  let magHold = 'mag'; const magAt = new THREE.Vector3();
   if (parts.mag) {
     g.updateMatrixWorld(true);
     const bb = new THREE.Box3().setFromObject(parts.mag);
     parts.mag.userData.len = bb.max.y - bb.min.y;
+    // how the left hand takes it: round its lower half, or under a belt box
+    const c = bb.getCenter(new THREE.Vector3()).sub(parts.mag.position), box = bb.max.x - bb.min.x > 0.05;
+    magHold = box ? 'wide' : 'mag';
+    magAt.set(c.x, box ? bb.min.y - parts.mag.position.y : Math.max(c.y - 0.012, bb.min.y - parts.mag.position.y + 0.05), c.z).sub(GRAB);
   }
   g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; } });
-  const vm = { group: g, muzzle, sightY, kind, offset, parts, lh, lhBase, shell, charge, port, boltTravel, forearm, elbow };
+  const vm = { group: g, muzzle, sightY, kind, offset, parts, lh, lhBase, shell, charge, port, boltTravel, forearm, elbow, right, rightHold, hand, hold, held, magHold, magAt };
   mergeStatic(g, forearm);
   placeForearm(vm);
   return vm;
+}
+
+// The left hand between its hold on the gun (t 0) and what it takes (t 1): the magazine, or a shell, a bolt, a handle
+const _free = new THREE.Vector3();
+function leftHand(vm, t, onMag) {
+  vm.hand.bend(vm.hold, onMag ? vm.magHold : 'mag', t);
+  vm.hand.position.lerpVectors(vm.held, onMag ? vm.magAt : _free, t);
 }
 
 // A weapon model from a mod: a list of boxes, cylinders, spheres and cones. Parts with a role
@@ -409,6 +452,11 @@ export class PlayerController {
     if (M.sleeve.map !== camo) { M.sleeve.map = camo; M.sleeve.needsUpdate = true; }
     M.sleeve.color.set(sleeve ?? 0xffffff);
     M.glove.color.set(glove ?? GLOVE);
+    // (a uniform with no gloves: the bare hand under them)
+    const skin = glove != null;
+    setBareHands(skin);
+    if (skin === !!M.hand.map) { M.hand.map = skin ? null : photoTex('glove'); M.hand.normalMap = skin ? null : photoTex('gloveN', false); M.hand.needsUpdate = true; }
+    M.hand.color.copy(M.glove.color).multiplyScalar(skin ? 1 : 1.35); M.hand.roughness = skin ? 0.62 : 0.84;
   }
 
   // Keep the weapon in your hands lit like the world around it (mods can switch to night)
@@ -1019,13 +1067,15 @@ export class PlayerController {
     const hand = lh.position.copy(vm.lhBase);
     lh.rotation.set(0, 0, 0);
     vm.shell.visible = false;
-    if (!gun) return 0;
+    vm.right.bend(vm.rightHold);
+    if (!gun) { leftHand(vm, 0, true); return 0; }
     const st = gun.stage, p = gun.stageP, d = gun.def, travel = vm.boltTravel;
     const mag = P.mag, pump = P.pump, cover = P.cover, slide = P.slide, bolt = P.bolt;
     let roll = 0;
     // Positions along the magazine's own axis (0 = seated)
     const magAt = (dist, out) => out.set(0, -Math.cos(mag.userData.rx), -Math.sin(mag.userData.rx)).multiplyScalar(dist).add(mag.userData.base);
     const pouchHand = _pa.copy(POUCH).add(GRAB);
+    let take = 0, onMag = true;   // how far the left hand has let go of the gun and closed on what it takes
 
     if ((st === 'out' || st === 'in') && mag) {
       roll = 1;
@@ -1035,6 +1085,7 @@ export class PlayerController {
         const grab = magAt(0, _pb).add(GRAB);
         const t0 = cover ? 0.45 : 0.4;
         hand.lerpVectors(vm.lhBase, grab, seg(p, cover ? 0.1 : 0, t0));
+        take = seg(p, cover ? 0.1 : 0, t0);
         if (p > t0) {
           const q = (p - t0) / (1 - t0);
           if (gun.droppedEmpty && !cover) {
@@ -1055,6 +1106,7 @@ export class PlayerController {
         if (p < 0.55) mag.position.lerpVectors(POUCH, _pb, seg(p, 0, 0.55));
         else mag.position.lerpVectors(_pb, mag.userData.base, seg(p, 0.55, 0.76));
         hand.copy(mag.position).add(GRAB);
+        take = 1 - seg(p, 0.8, 1);
         if (p > 0.8) hand.lerpVectors(_pc.copy(mag.userData.base).add(GRAB), vm.lhBase, seg(p, 0.8, 1));
       }
     } else if (st === 'charge') {
@@ -1070,6 +1122,7 @@ export class PlayerController {
         const reach = seg(p, 0, 0.35) - seg(p, 0.66, 1);
         const pull = slide ? 1 - seg(p, 0.44, 0.5) : seg(p, 0.35, 0.6) * (1 - seg(p, 0.6, 0.65));
         hand.lerpVectors(vm.lhBase, vm.charge, reach);
+        take = reach; onMag = false;
         hand.z += pull * travel;
         const part = slide || bolt;
         if (part) part.position.z += pull * travel;
@@ -1077,6 +1130,7 @@ export class PlayerController {
     } else if ((st === 'start' || st === 'shell' || st === 'end') && vm.port) {
       roll = 0.8;
       const below = _pb.copy(vm.port).add(PORT_BELOW);
+      take = st === 'start' ? seg(p, 0, 1) : st === 'end' ? 1 - seg(p, 0, 1) : 1; onMag = false;
       if (st === 'start') hand.lerpVectors(vm.lhBase, below, seg(p, 0, 1));
       else if (st === 'end') hand.lerpVectors(below, vm.lhBase, seg(p, 0, 1));
       else {
@@ -1103,6 +1157,7 @@ export class PlayerController {
     // An empty pistol's slide locks back until a new magazine goes in and the slide is released
     if (slide && gun.closed && gun.chamber === 0 && st !== 'charge') slide.position.z = slide.userData.base.z + travel;
     if (mag && gun.magOut && st !== 'in' && st !== 'out') mag.visible = false;
+    leftHand(vm, take, onMag);
     return roll;
   }
 
