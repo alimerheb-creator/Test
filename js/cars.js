@@ -251,6 +251,11 @@ export class Car {
     const g = this.game, w = g.world, D = this.def, S = this.S, I = this.input, p = this.pos, V = this.vel;
     if (!this.alive) { this.respawnT -= dt; if (this.respawnT <= 0) { g.cars.drop(this); return; } }
     const on = this.alive && this.driver;
+    // standing empty it costs nothing, and far away it isn't drawn
+    const C = g.camera.position, far = (C.x - p.x) ** 2 + (C.z - p.z) ** 2;
+    this.hull.visible = far < (g.qualityName() === 'low' ? 280 : 480) ** 2;
+    if (on || !this.alive || this.air || Math.abs(V.x) + Math.abs(V.z) > 0.05 || g.time - this.lastDamageT < 12) this.restT = 0;
+    else if ((this.restT = (this.restT || 0) + dt) > 2) return;
     if (!on) { I.throttle = 0; I.steer = 0; I.brake = false; }
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
     let f = V.x * fx + V.z * fz, l = V.x * rx + V.z * rz;
@@ -317,7 +322,7 @@ export class Car {
       if (p.y <= ty) {
         const hit = -V.y - Math.max(0, (was - ty) / Math.max(dt, 1e-3));
         p.y = ty; this.air = false; this.kick = 0;
-        if (hit > 3) { this.game.effects.dust(p.x, p.y + 0.2, p.z, 2.4, 10, 0xa89a80); this.nod = -0.05; this._crash(hit); if (hit > 12) this.damage(Math.min(D.health * 0.5, (hit - 11) * 14), null, 'CRASH'); }
+        if (hit > 3) { this.game.effects.dust(p.x, p.y + 0.2, p.z, 2.4, 10, 0xa89a80); this.nod = -0.05; this._crash(hit); if (hit > 12) this.damage(Math.min(this.def.health * 0.5, (hit - 11) * 14), null, 'CRASH'); }
         V.y = 0;
       }
     } else {
@@ -403,7 +408,7 @@ const COOL = 60, MAX_CARS = 3;
 
 export class CarDrop {
   constructor(game) {
-    this.game = game; this.list = []; this.falling = []; this.readyAt = 0; this.plane = null; this.open = false;
+    this.game = game; this.list = []; this.stood = []; this.falling = []; this.readyAt = 0; this.plane = null; this.open = false;
     this.el = document.createElement('div'); this.el.id = 'car-menu'; this.el.hidden = true;
     this.el.innerHTML = '<p>CAR DROP</p><div>' + CAR_ORDER.map((k, i) => `<button data-car="${k}"><kbd>${i + 1}</kbd><b>${CARS[k].name}</b><span>${CARS[k].blurb}</span></button>`).join('') + '</div>';
     document.body.appendChild(this.el);
@@ -422,7 +427,7 @@ export class CarDrop {
   // why there's no calling one now ('' if there is); null: the option is off or doesn't belong in this battle
   refusal() {
     const g = this.game, P = g.player, C = g.__campaign, M = g.__mp;
-    if (g.settings.carDrop === false || (C && C.active && C.active.def && C.active.def.noCallIns) || PLAY_HALF > 900) return null;
+    if (g.settings.carDrop === false || (C && C.active && C.active.def && C.active.def.noCallIns) || (PLAY_HALF > 900 && g.mods.currentBattle() !== 'all-out')) return null;
     if (M && M.live && M.live()) return 'NOT IN ONLINE GAMES YET';
     if (!P || P.state !== 'alive' || g.state !== 'playing') return 'NOT NOW';
     if (P.vehicle || P.ride) return 'GET OUT FIRST';
@@ -490,11 +495,19 @@ export class CarDrop {
     this.falling.push({ car, chute, at: pl.at, vy: -1, vx: pl.dir.x * 45, vz: pl.dir.z * 45, t: 0, open: 0, owner: pl.owner });
   }
 
-  drop(car) { const i = this.list.indexOf(car); if (i >= 0) this.list.splice(i, 1); car.remove(); }
+  // one standing at (x, z) from the start of the battle (ALL-OUT's bases and flags); the battle looks after it
+  park(team, kind, x, z, yaw) {
+    const g = this.game, car = new Car(g, team, kind);
+    car.pos.set(x, g.world.heightAt(x, z), z); car.yaw = car.turretYaw = yaw; car.exists = car.alive = true; car.parked = true;
+    g.vehicles.push(car); this.stood.push(car);
+    return car;
+  }
+
+  drop(car) { const i = this.list.indexOf(car); if (i >= 0) this.list.splice(i, 1); const k = this.stood.indexOf(car); if (k >= 0) this.stood.splice(k, 1); car.remove(); }
 
   // a new battle, or back to the menu: none left
   clear() {
-    for (const c of [...this.list]) this.drop(c);
+    for (const c of [...this.list, ...this.stood]) this.drop(c);
     for (const f of this.falling) { if (!f.landed) { this.game.scene.remove(f.car.hull); f.car.wheels.dispose(); } this._fold(f); }
     this.falling.length = 0; this.readyAt = 0; this.menu(false);
     if (this.plane) this.plane.mesh.visible = false;

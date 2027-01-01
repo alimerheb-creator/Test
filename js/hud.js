@@ -689,7 +689,7 @@ export class HUD {
       ctx.rotate(yaw - v.yaw);
       ctx.fillStyle = !v.alive ? '#555' : friendly ? COL.friend : COL.enemy;
       ctx.fillRect(-4 * dpr, -6 * dpr, 8 * dpr, 12 * dpr);
-      ctx.fillRect(-1 * dpr, -11 * dpr, 2 * dpr, 6 * dpr);
+      if (!v.isCar) ctx.fillRect(-1 * dpr, -11 * dpr, 2 * dpr, 6 * dpr);
       ctx.restore();
     }
     // soldiers
@@ -793,6 +793,7 @@ export class HUD {
       const [x, y] = toS(v.pos.x, v.pos.z);
       ctx.fillStyle = teamColor(v.team, team);
       ctx.fillRect(x - 4 * dpr, y - 4 * dpr, 8 * dpr, 8 * dpr);
+      if (v.isCar && !v.driver && v.team === team) { ctx.font = `700 ${8 * dpr}px "IBM Plex Mono", monospace`; ctx.textAlign = 'center'; ctx.fillText('CAR', x, y + 13 * dpr); }
     }
     for (const s of g.soldiers) {
       if (s.state !== 'alive' || s.vehicle || s === P) continue;
@@ -940,6 +941,9 @@ export class HUD {
       if (!v.alive || v === P.vehicle) continue;
       const friendly = v.team === P.team;
       if (!friendly && !(v.spottedUntil > now)) continue;
+      // (an empty car is marked only while you're on foot and near enough to walk to it, by its name and how far)
+      const walk = v.isCar ? Math.hypot(v.pos.x - P.pos.x, v.pos.z - P.pos.z) : 0;
+      if (v.isCar && (walk > (v.driver ? 250 : 120) || (!v.driver && (P.vehicle || P.ride)))) continue;
       const pr = this._project(v.pos.x, v.pos.y + (v.markerHeight || 4), v.pos.z);
       if (pr.behind) continue;
       ctx.strokeStyle = friendly ? COL.friend : COL.enemy;
@@ -947,7 +951,7 @@ export class HUD {
       ctx.strokeRect(pr.x - 9 * dpr, pr.y - 6 * dpr, 18 * dpr, 12 * dpr);
       ctx.fillStyle = friendly ? COL.friend : COL.enemy;
       ctx.font = `700 ${9 * dpr}px "IBM Plex Mono", monospace`;
-      ctx.fillText(friendly && !v.driver ? 'EMPTY' : v.label || 'TANK', pr.x, pr.y + 16 * dpr);
+      ctx.fillText(friendly && !v.driver ? (v.isCar ? `${v.name} ${Math.round(walk)}m` : 'EMPTY') : v.label || 'TANK', pr.x, pr.y + 16 * dpr);
     }
 
     // Damage direction

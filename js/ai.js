@@ -70,12 +70,24 @@ export class BotBrain {
     // No flags (team deathmatch): hunt toward where the enemy was last seen
     if (!flags.length) { this._hunt(); if (s.vehicle) return; }
     let best = null, bestScore = -Infinity;
+    // (how far a flag is counts by the size of the map, and never so much that nobody would walk there)
+    const far = Math.max(5, PLAY_HALF / 48), mine = this.objective;
+    const held = (f) => f.owner === s.team && !f.contested && (s.team === 0 ? f.progress >= 1 : f.progress <= -1);
+    // somebody guards a flag they took for a short while, then goes on to the next one
+    if (mine && !mine.hunt && held(mine) && Math.hypot(mine.x - s.pos.x, mine.z - s.pos.z) < mine.radius + 12) {
+      if (!this.guardT) this.guardT = g.time + (chance(0.2) ? rand(18, 40) : rand(2, 7));
+      else if (g.time > this.guardT) { this.guardT = 0; this.leftFlag = mine; this.leftT = g.time + 45; this.pref = flags.map(() => rand(0, 28)); }
+    } else this.guardT = 0;
+    // how many of the side are already on their way to each
+    const going = this._going || (this._going = []); let side = 1;
+    for (let i = 0; i < flags.length; i++) going[i] = 0;
+    for (const o of g.soldiers) if (o !== s && o.brain && o.team === s.team && o.state === 'alive') { side++; const i = flags.indexOf(o.brain.objective); if (i >= 0) going[i]++; }
     flags.forEach((f, i) => {
       const d = Math.hypot(f.x - s.pos.x, f.z - s.pos.z);
-      let sc = this.pref[i] - d / 5;
-      const full = s.team === 0 ? f.progress >= 1 : f.progress <= -1;
+      let sc = this.pref[i] - Math.min(d / far, 40) - (going[i] / side) * 24;
       if (f.owner !== s.team) sc += 60;
-      else if (f.contested || !full) sc += 52;
+      else if (!held(f)) sc += 52;
+      else if (f === this.leftFlag && g.time < this.leftT) sc -= 60;
       else sc += 4;
       if (f === this.objective) sc += 12;
       if (sc > bestScore) { bestScore = sc; best = f; }
@@ -99,6 +111,8 @@ export class BotBrain {
       for (const v of g.vehicles) {
         if (!v.alive || v.driver || v.team !== s.team || v.claimedBy || v.noBots) continue;
         if (v.pos.distanceTo(s.pos) > 45) continue;
+        // (a car only to get to a flag far away, and never the last ones standing there: those are yours)
+        if (v.isCar && !(v.forBots && v.forBots(s, this.objective))) continue;
         if (P && P.team === s.team && P.state !== 'inactive' && P.pos.distanceTo(v.pos) < 35) continue;
         if (chance(0.6)) { this.wantTank = v; v.claimedBy = s; }
         break;
@@ -497,15 +511,53 @@ export class BotBrain {
     this.tankTargetVeh = isVeh;
   }
 
+  // A car looks ahead: round buildings, trees and water instead of into them, and off the gas in a tight turn
+  carRoad(v, inp, dt) {
+    if (this.tankReverseT > 0) { this.roadA = 0; return; }
+    this.roadT = (this.roadT || 0) - dt;
+    const f = this.objective, w = this.g.world, sp = Math.max(0, v.speed), want = yawTo(f.x - v.pos.x, f.z - v.pos.z);
+    if (this.roadT <= 0) {
+      this.roadT = 0.18;
+      const open = (yaw) => {
+        const dx = -Math.sin(yaw), dz = -Math.cos(yaw), reach = 9 + sp * 1.1;
+        for (let d = 4; d <= reach; d += 3.5) {
+          const x = v.pos.x + dx * d, z = v.pos.z + dz * d, y = w.heightAt(x, z);
+          if (Math.abs(x) > PLAY_HALF + 15 || Math.abs(z) > PLAY_HALF + 15) return d;
+          if (w.isWater(x, z) && w.water - y > 0.7) return d;
+          if (!w.isFree(x, y + 0.5, z, 1.5, 1.2)) return d;
+        }
+        return 99;
+      };
+      const side = this.roadSide || 1;
+      let best = 0, far = open(want);
+      if (far < 99) for (const a of [0.35, 0.7, 1.1, 1.6, 2.2]) {
+        const l = open(want + a * side); if (l > far) { far = l; best = a * side; } if (far === 99) break;
+        const r = open(want - a * side); if (r > far) { far = r; best = -a * side; } if (far === 99) break;
+      }
+      if (best) this.roadSide = Math.sign(best);
+      this.roadA = best; this.roadFar = far;
+    }
+    const dy = wrapAngle(want + (this.roadA || 0) - v.yaw);
+    inp.steer = clamp(-dy * 1.8, -1, 1);
+    const top = Math.abs(dy) > 0.7 ? 6 : this.roadFar < 20 ? 9 : 20;
+    inp.throttle = sp > top + 3 ? -0.6 : sp > top ? 0 : 1;
+    inp.brake = false;
+  }
+
   updateTank(dt) {
     const s = this.s, g = this.g, v = s.vehicle, inp = v.input;
     this.thinkT -= dt;
     if (this.thinkT <= 0) { this.thinkT = rand(2, 4); this.think(); }
     this.scanT -= dt;
-    if (this.scanT <= 0) { this.scanT = 0.5; this.tankScan(); }
+    if (this.scanT <= 0 && !v.isCar) { this.scanT = 0.5; this.tankScan(); }
     if (this.reactT > 0) this.reactT -= dt;
 
     const f = this.objective;
+    // a car: out of it at the flag, when it's badly hit, or when it can't get any further
+    if (v.isCar && (!f || Math.hypot(f.x - v.pos.x, f.z - v.pos.z) < f.radius + 14 || v.health < v.maxHealth * 0.35 || this.carStuck > 3)) {
+      if (Math.abs(v.speed) < 5) { this.carStuck = 0; v.removeDriver(s); return; }
+      inp.throttle = 0; inp.brake = true; inp.steer = 0; return;
+    }
     if (f) {
       const dx = f.x - v.pos.x, dz = f.z - v.pos.z;
       const d = Math.hypot(dx, dz);
@@ -515,9 +567,10 @@ export class BotBrain {
       if (this.tankTarget && this.tankTargetVeh && d < 60) inp.throttle *= 0.4;
     } else { inp.throttle = 0; inp.steer = 0; }
     if (inp.throttle > 0.2 && Math.abs(v.speed) < 0.6) this.tankStuckT += dt; else this.tankStuckT = 0;
-    if (this.tankStuckT > 1.6) { this.tankReverseT = 1.8; this.tankStuckT = 0; this.revSteer = chance(0.5) ? 1 : -1; }
+    if (this.tankStuckT > 1.6) { this.carStuck = (this.carStuck || 0) + 1; this.tankReverseT = 1.8; this.tankStuckT = 0; this.revSteer = chance(0.5) ? 1 : -1; }
     if (this.tankReverseT > 0) { this.tankReverseT -= dt; inp.throttle = -0.9; inp.steer = this.revSteer; }
 
+    if (v.isCar) { this.carRoad(v, inp, dt); return; }
     const t = this.tankTarget;
     inp.fire = false; inp.fireMG = false;
     if (t && (t.alive || t.state === 'alive')) {

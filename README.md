@@ -600,7 +600,9 @@ picking a card installs and switches it on for you and restarts on its map. Avia
   a moment the aircraft is repaired, rearmed and its flares refilled, ready to take off again. Your own jets and
   bombers, the ones you've bought, stand **parked on the apron**: walk up and press **E** (GET IN) and the view moves
   into the cockpit as it joins the line on the taxiway (online too: your game asks the host for it first). Or pick your jet, bomber, helicopter or ship on the deploy screen.
-  In deep water soldiers swim. Online, two ALL-OUT servers take 16 players each; the bots fill each side up to 100,
+  Humvees, buggies, pickups and trucks stand in a row in front of each HQ and one at every flag for whoever holds it
+  (the map marks them CAR; bots drive them to flags far away, but leave two in the row for you; `H` calls one in by
+  parachute; offline only so far). In deep water soldiers swim. Online, two ALL-OUT servers take 16 players each; the bots fill each side up to 100,
   and a player joining takes a bot's place (an ALL-OUT game is a lot to send: the host needs a good connection).
 
 ### Matchmaking: you fight your own level
