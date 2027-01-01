@@ -1,8 +1,8 @@
 # Sixth Front
 
 A browser-based, Battlefield-style combined-arms shooter built with [three.js](https://threejs.org/).
-Everything (terrain, buildings, soldiers, tanks, textures and sound) is generated in code, so there are
-no asset files to download.
+Nearly everything you see (terrain, buildings, soldiers, tanks, textures) is generated in code; what you hear is
+real recordings, 1 MB in all.
 
 It is an original game inspired by large-scale Conquest shooters. It is not affiliated with EA or DICE
 and uses none of their assets.
@@ -178,6 +178,9 @@ branch**, pick this branch and the **/ (root)** folder, and save. The game then 
   they fall back, forward or to the side, limbs loose, and the rifle drops beside them.
 - **AI squads**: up to 20 v 20 bots with reaction time, aim error, burst fire, strafing, grenades,
   anti-tank rockets, reviving downed teammates and dropping supply crates. Three skill levels.
+- **Real sounds**: guns, blasts, tank cannon, magazines and bolts, steps, falling brass, engines, rotors, rain, wind and
+  thunder are recordings of the real thing. Close up you hear the crack of the gun, from far off a dull pop and its
+  echo, and sound takes its time: a blast 340 m away is heard a second after you see it.
 - **Realistic reloading**: magazines physically come out and go in, and every stage has its own sound. A
   tactical reload keeps the chambered round (30+1), while an empty reload drops the magazine on the ground and
   racks the bolt. Partly used magazines go back in your pouch (shown as pips on the HUD), and a magazine that
@@ -1059,7 +1062,8 @@ The game is split into small ES modules under `js/`:
 | `ui.js` | Main menu, deploy screen, pause and after-action report |
 | `input.js` | Keyboard, mouse (pointer lock) and touch |
 | `pad.js` | Game controllers: presses the same keys and mouse buttons, and works the menus |
-| `audio.js` | Synthesised WebAudio sound effects and ambience |
+| `audio.js` | Sound: real recordings near and far, engines, weather; the same made from noise until they're loaded |
+| `soundbank.js` | Where each recording is in `sounds/sfx.wav` (both written by `tools/make-sounds.py`) |
 | `effects.js` | Particles, tracers, debris, flashes, camera shake; the rendered explosion played on a quad that faces you and the burning 3D fires |
 | `explosion.js` | The explosion's frames packed into one sheet (WebP) and the fire's flame mesh, from the player's files |
 | `textures.js` | Procedural textures, the world-space UV material and what houses are made of |
@@ -1112,6 +1116,20 @@ The real 3D models, converted and slimmed for the game:
 - **The explosion**: "Real-time Explosion" by HuyKhoi2407 (Huy Khoi), free on CGTrader (under its Royalty Free
   License) and on Superhive (formerly Blender Market): an explosion rendered in Blender in 120 frames. Changed for the
   game: cropped, and 43 of its frames packed into one sheet.
+
+The sounds (`sounds/sfx.wav`) are real recordings, cut, mixed and packed for the game by `tools/make-sounds.py`. All of
+them may be used in a game that is sold:
+
+- **Guns, reloading, and the guns inside the blasts and cannon**: the Free Firearm Sound Library by Ben Jaszczak and
+  others (https://github.com/buddingmonkey/FreeFirearmsSFXLibrary), public domain (CC0 1.0).
+- **Bangs, falling rock, thunder**: "25 CC0 bang / firework SFX", "75 CC0 breaking / falling / hit SFX" and "100 CC0 SFX
+  #2" by rubberduck on OpenGameArt, from https://github.com/Robj1925/free-sfx-library, public domain (CC0 1.0).
+- **Steps, brass, metal hits, car engine, rain, wind, waterfall (in the jets' roar)**: the Oculus Audio Pack by Meta
+  Platforms, Inc. (https://github.com/facebookincubator/Meta-open-sound), under the Creative Commons Attribution 4.0
+  licence (https://creativecommons.org/licenses/by/4.0/). Changed for the game: cut, filtered and mixed.
+- **Helicopters**: recordings by bwav, senorstudy and Spankous on Freesound (CC0), from the ESC-10 part of ESC-50 by
+  Karol J. Piczak (https://github.com/karolpiczak/ESC-50), under the Creative Commons Attribution 3.0 licence
+  (https://creativecommons.org/licenses/by/3.0/). Changed for the game: filtered and made to loop.
 
 The paint of those three (panel lines, rivets, scratches, chips, rain streaks, camouflage) is made in Blender for this
 game too (`tools/blender/paint_bake.py`, `paint_art.py`), and so are the gloved hands (`hand.py`, `hand_bake.py`) and the

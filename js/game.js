@@ -117,6 +117,8 @@ export class Game extends Emitter {
     progress(0.65, 'Arming both sides');
     await step();
     this.audio = new GameAudio();
+    // steps on a floor, a bridge or a deck sound hard, on the ground soft
+    this.audio.hard = (x, y, z) => !!this.world && y > this.world.heightAt(x, z) + 0.12;
     this.audio.setVolume(this.settings.volume);
     this.input = new Input(canvas);
     this.pad = new Pad(this);

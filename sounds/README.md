@@ -1,5 +1,8 @@
 # Sounds everyone hears
 
+`sfx.wav` is every recording the game plays (guns, blasts, engines, steps, weather) in one file, written by
+`tools/make-sounds.py`; who recorded them is in the main README's credits. Don't rename or edit it by hand.
+
 The easiest way to give everyone your C-RAM alarm is in the game: pick AVIATION or NAVAL, then in the main menu's
 settings **LOAD REAL SOUND**, then **SHARE WITH EVERYONE** (signed in). A file here is the offline fallback.
 
