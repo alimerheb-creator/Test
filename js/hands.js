@@ -41,6 +41,8 @@ export class Hand extends THREE.Mesh {
     this.frustumCulled = false;
     this.bend(grip);
   }
+  // (a copy is a still of it: the armory's picture of a gun)
+  clone() { return new THREE.Mesh(this.geometry, this.material).copy(this, false); }
   bend(a, b = a, t = 0) {
     t = Math.round(t * 50) / 50; if (t <= 0) b = a; else if (t >= 1) { a = b; t = 0; } else if (a === b) t = 0;
     const w0 = this.now; if (w0[0] === a && w0[1] === b && w0[2] === t && w0[3] === bare) return; w0[0] = a; w0[1] = b; w0[2] = t; w0[3] = bare;

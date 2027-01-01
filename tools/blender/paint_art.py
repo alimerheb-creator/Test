@@ -29,6 +29,7 @@ class Art:
         # (a loose end of the model far behind, seen through a gap, is no neighbour)
         A.groove = np.zeros((A.H, A.W), np.float32); A.bump = A.groove.copy(); A.plate = A.groove.copy(); A.dark = A.groove.copy(); A.tone = A.groove.copy(); A.scr = A.groove.copy(); A.rng = np.random.RandomState(7)
         A.edges()
+    def sc(A, c): return A.s * c.get('k', 1)                                                            # points a metre on this view
     def views(A, part, ax, sg=None): return [(i, c) for i, c in enumerate(A.L['charts']) if c['part'] == part and c['ax'] == ax and (sg is None or c['sg'] == sg)]
     def noise(A, freq, seed, n=4, gain=0.5, squash=(1, 1, 1)):
         o = np.zeros((A.H, A.W), np.float32); o[A.hit] = fbm(A.P[A.hit] * freq * np.array(squash, np.float32), seed, n, gain); return o
@@ -44,23 +45,23 @@ class Art:
             e[b] |= both & gap & (dep > 0); e[a] |= both & gap & (dep < 0); e[a] |= h[a] & ~h[b]; e[b] |= h[b] & ~h[a]
         A.edge = e & A.pm; A.far = nd.distance_transform_edt(~A.edge) / A.s
     # ---- drawing on a view, in metres
-    def pen(A, c, k=3): w, h = c['size']; im = Image.new('L', (w * k, h * k), 0); T = lambda a, b: ((a - c['lo'][0]) * A.s * k, (b - c['lo'][1]) * A.s * k); return im, ImageDraw.Draw(im), T, k
+    def pen(A, c, k=3): w, h = c['size']; im = Image.new('L', (w * k, h * k), 0); z = A.sc(c) * k; T = lambda a, b: ((a - c['lo'][0]) * z, (b - c['lo'][1]) * z); return im, ImageDraw.Draw(im), T, k
     def lay(A, c, im, to, amount=1.0, how='max'):
         w, h = c['size']; q = np.asarray(im.resize((w, h), Image.BOX), np.float32) / 255 * amount; x, y = c['at']; t = to[y:y + h, x:x + w]; t[:] = np.maximum(t, q) if how == 'max' else t + q
     def lines(A, c, L, width=0.016, amount=1.0, to=None):
         im, d, T, k = A.pen(c)
-        for p in L: d.line([T(*q) for q in p], fill=255, width=max(1, round(width * A.s * k)), joint='curve')
+        for p in L: d.line([T(*q) for q in p], fill=255, width=max(1, round(width * A.sc(c) * k)), joint='curve')
         A.lay(c, im, A.groove if to is None else to, amount)
     def dots(A, c, D, r=0.013, amount=1.0, to=None):
         im, d, T, k = A.pen(c, 4)
-        for a, b in D: x, y = T(a, b); R = max(r * A.s * k, 0.55 * k); d.ellipse([x - R, y - R, x + R, y + R], fill=255)
+        for a, b in D: x, y = T(a, b); R = max(r * A.sc(c) * k, 0.55 * k); d.ellipse([x - R, y - R, x + R, y + R], fill=255)
         A.lay(c, im, A.bump if to is None else to, amount)
     def rivets(A, c, p, q, gap=0.11, off=0.05, **kw):
         n = max(1, int(math.dist(p, q) / gap)); ux, uy = (q[0] - p[0]) / max(1e-6, math.dist(p, q)), (q[1] - p[1]) / max(1e-6, math.dist(p, q)); D = []
         for i in range(n + 1): t = i / n; x, y = p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t; D += [(x - uy * o, y + ux * o) for o in ((off, -off) if off else (0,))]
         A.dots(c, D, **kw)
     def hatch(A, c, a0, b0, a1, b1, r=0.05, bolts=0.16, raised=0.35, handle=False):
-        im, d, T, k = A.pen(c); x0, y0 = T(a0, b0); x1, y1 = T(a1, b1); R = r * A.s * k; d.rounded_rectangle([x0, y0, x1, y1], R, outline=255, width=max(1, round(0.015 * A.s * k))); A.lay(c, im, A.groove, 0.95)
+        im, d, T, k = A.pen(c); x0, y0 = T(a0, b0); x1, y1 = T(a1, b1); R = r * A.sc(c) * k; d.rounded_rectangle([x0, y0, x1, y1], R, outline=255, width=max(1, round(0.015 * A.sc(c) * k))); A.lay(c, im, A.groove, 0.95)
         im, d, T, k = A.pen(c); d.rounded_rectangle([x0, y0, x1, y1], R, fill=255); A.lay(c, im, A.plate, raised); A.lay(c, im, A.tone, A.rng.uniform(-0.06, 0.06), 'add')
         if bolts:
             i = 0.035; n = max(1, round((a1 - a0 - 2 * i) / bolts)); m = max(1, round((b1 - b0 - 2 * i) / bolts)); D = [(a0 + i + (a1 - a0 - 2 * i) * u / n, b) for u in range(n + 1) for b in (b0 + i, b1 - i)] + [(a, b0 + i + (b1 - b0 - 2 * i) * v / m) for v in range(1, m) for a in (a0 + i, a1 - i)]

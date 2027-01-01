@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { MOVE, PLAY_HALF, SCORE, RULES } from './config.js';
 import { clamp, lerp, rand, wrapAngle, yawTo, dirFromAngles } from './util.js';
 import { gunTextures, camoTextures, photoTex } from './textures.js';
+import { paintGun, useGun } from './gunpaint.js';
 import { Hand, setBareHands } from './hands.js';
 import { gunModel } from './guns.js';
 
@@ -55,6 +56,7 @@ function vmMats() {
   VM_MATS.dot = new THREE.MeshBasicMaterial({ color: 0xff3020 });
   VM_MATS.blade = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.25, metalness: 0.9 });
   VM_MATS.dark = new THREE.MeshStandardMaterial({ color: 0x0e0f10, roughness: 0.6, metalness: 0.2 });
+  for (const k of ['glove', 'hand', 'palm', 'sleeve']) VM_MATS[k].userData.arms = true;     // (your arms, not the gun: the armory's finishes leave them alone)
   VM_MATS.rubber = new THREE.MeshStandardMaterial({ color: 0x1b1b1c, roughness: 0.95 });
   VM_MATS.optic = new THREE.MeshStandardMaterial({ color: 0x14202c, roughness: 0.04, metalness: 0.9, envMapIntensity: 2 });
   // a cartridge's brass case and copper bullet (polished: the armory's finishes leave them alone)
@@ -194,9 +196,11 @@ function buildViewmodel(kind) {
   // the guns modelled in detail (guns.js)
   const a = gunModel(kind, { g, parts, M, part });
   if (a) {
+    const painted = paintGun(kind, g, parts, M);
     const vm = finishViewmodel(g, parts, { kind, sightY: a.sightY, muzzleY: a.muzzleY, muzzleZ: a.muzzleZ, gripZ: a.gripZ, foreZ: a.foreZ, foreY: a.foreY,
       offset: a.offset || offset, charge: a.charge || null, port: a.port || null, boltTravel: a.boltTravel ?? boltTravel });
     vm.eject = a.eject || null;
+    vm.painted = painted;
     // (how far in front of the eye the gun sits when aiming: a stock long enough to reach the cheek sits closer)
     if (a.adsZ) vm.adsZ = a.adsZ;
     if (parts.cover && a.coverOpen) parts.cover.userData.open = a.coverOpen;
@@ -228,7 +232,7 @@ const _mm = new THREE.Matrix4(), _mn = new THREE.Matrix3();
 function mergeStatic(g, keep) {
   const groups = new Map();
   for (const o of [...g.children]) {
-    if (!o.isMesh || o === keep || o.material.transparent || o.children.length) continue;
+    if (!o.isMesh || o === keep || o.material.transparent || o.children.length || o.material.userData.gunPaint) continue;
     if (!groups.has(o.material)) groups.set(o.material, []);
     groups.get(o.material).push(o);
   }
@@ -515,6 +519,7 @@ export class PlayerController {
     if (this.vm) this.vmRoot.remove(this.vm.group);
     if (!this.vmCache[key]) this.vmCache[key] = typeof kind === 'string' ? buildViewmodel(kind) : buildCustomViewmodel(kind);
     this.vm = this.vmCache[key];
+    useGun(this.vm);
     this.vmRoot.add(this.vm.group);
     this.vm.muzzle.add(this.flash);
     this.vm.muzzle.add(this.petals);

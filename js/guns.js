@@ -169,7 +169,7 @@ function carbine(ctx, o = {}) {
   const mk = (role, b, rx = 0) => {
     if (!o.fixed) return part(ctx.g, parts, role, b.x, b.y, b.z, rx);
     const grp = new THREE.Group(); grp.position.copy(b); grp.rotation.x = rx;
-    grp.userData.base = b.clone(); grp.userData.rx = rx; ctx.g.add(grp);
+    grp.userData.base = b.clone(); grp.userData.rx = rx; grp.userData.role = role; ctx.g.add(grp);
     return grp;
   };
   // ---- upper receiver
@@ -560,7 +560,7 @@ function rpg7(ctx) {
   add(lathe([[20, -560], [20, 508.2]], { seg: 18 }), M.dark);
   add(lathe([[34, -330], [35, -320, true], [35, -90, true], [34, -80]], { seg: 24 }), M.wood);
   add(lathe([[32, 64], [33, 72, true], [33, 226, true], [32, 234]], { seg: 24 }), M.wood);
-  for (const u of [-334, -76, 60, 238]) add(lathe([[36, u - 4], [36, u + 4]], { seg: 24 }), M.metal);
+  for (const u of [-334, -76, 60, 238]) add(lathe([[33, u - 4], [36, u - 4], [36, u + 4], [33, u + 4]], { seg: 24 }), M.metal);
   // the pistol grip, its trigger guard and trigger
   add(slab([[20, -18], [24, -40], [18, -48], [-20, -48], [-26, -38], [-24, -18]], 18, { R: 2, b: 1.5 }), M.metal);
   add(slab([[-12, -40], [-18, -64, 6], [-26, -130, 6], [-62, -130, 6], [-50, -64], [-46, -40]], 30, { R: 3, b: 4, bs: 3 }), M.wood);
@@ -570,7 +570,7 @@ function rpg7(ctx) {
   add(slab([[-30, 4], [40, 4], [40, 18, 2], [-30, 18, 2]], 14, { x: -30, R: 2, b: 1.5 }), M.metal);
   add(lathe([[16, -70], [16, 70]], { x: -52, v: 34, seg: 22 }), M.poly);
   add(slab([[-60, 18], [56, 18], [56, 46, 6], [-60, 46, 6]], 30, { x: -52, R: 6, b: 5 }), M.poly);
-  add(lathe([[14, -112], [19, -104, true], [18, -84], [16, -70]], { x: -52, v: 34, seg: 22 }), M.rubber);
+  add(lathe([[13, -104], [14, -112], [19, -104, true], [18, -84], [16, -70]], { x: -52, v: 34, seg: 22 }), M.rubber); add(lathe([[0, -105], [13.2, -105]], { x: -52, v: 34, seg: 18 }), M.optic);
   add(lathe([[0, 70], [12, 70]], { x: -52, v: 34, seg: 18 }), M.optic);
   add(post(7, 10, 0, 46, -52, 14), M.poly);
   add(pin(7, 10, -10, 34, -72, 14), M.poly);
@@ -598,7 +598,7 @@ function stinger(ctx) {
   add(lathe([[37, 742], [42, 746], [42, 800], [35, 804], [35, 798], [0, 798]], { seg: 28 }), M.dark);
   add(lathe([[0, 799], [34, 799]], { seg: 24 }), M.optic);
   add(lathe([[0, -626], [31, -626]], { seg: 20 }), M.dark);
-  for (const u of [-420, -210, 330, 540]) add(lathe([[38, u - 7], [38, u + 7]], { seg: 28 }), M.metal);
+  for (const u of [-420, -210, 330, 540]) add(lathe([[35.5, u - 7], [38, u - 7], [38, u + 7], [35.5, u + 7]], { seg: 28 }), M.metal);
   add(block(120, 8, 73, 420, 0), M.tan);
   // the gripstock: its body along the tube, the pistol grip, the guard and trigger, the coolant unit
   add(slab([[-70, -30], [270, -30], [270, -62, 8], [232, -76, 8], [-52, -76, 8], [-70, -58, 6]], 58, { R: 3, b: 5, bs: 3 }), M.poly);
@@ -630,7 +630,7 @@ function kornet(ctx) {
   add(lathe([[52, -590], [77, -590], [77, -540], [71, -528, true], [68, -520]], { v, seg: 32 }), M.dark);
   add(lathe([[68, 520], [71, 528, true], [77, 540], [77, 594], [70, 602], [64, 602], [64, 584], [0, 584]], { v, seg: 32 }), M.dark);
   add(lathe([[0, -582], [54, -582]], { v, seg: 24 }), M.dark);
-  for (const u of [-400, -240, 240, 400]) add(lathe([[71.5, u - 9], [71.5, u + 9]], { v, seg: 32 }), M.metal);
+  for (const u of [-400, -240, 240, 400]) add(lathe([[67.5, u - 9], [71.5, u - 9], [71.5, u + 9], [67.5, u + 9]], { v, seg: 32 }), M.metal);
   add(block(90, 6, 50, 320, v + 70), M.tan);
   // the carrying handle on top
   add(slab([[-190, 114], [-170, 114], [-164, 146, 6], [-60, 146, 6], [-54, 114], [-34, 114], [-44, 162, 10], [-180, 162, 10]], 16, { R: 3, b: 3 }), M.poly);
@@ -647,7 +647,7 @@ function kornet(ctx) {
   add(lathe([[0, 159], [27, 159]], { x: -134, v: 88, seg: 24 }), M.optic);
   add(lathe([[14, 140], [15, 154], [12, 154], [12, 149], [0, 149]], { x: -134, v: 32, seg: 18 }), M.dark);
   add(lathe([[0, 150], [11, 150]], { x: -134, v: 32, seg: 14 }), M.dot);
-  add(lathe([[24, -112], [27, -102, true], [22, -84], [20, -62]], { x: -134, v: 80, seg: 22 }), M.rubber);
+  add(lathe([[21, -98], [24, -112], [27, -102, true], [22, -84], [20, -62]], { x: -134, v: 80, seg: 22 }), M.rubber); add(lathe([[0, -99], [21.3, -99]], { x: -134, v: 80, seg: 18 }), M.optic);
   return {
     sightY: Y0 + 80 * S, muzzleY: Y0 + v * S, muzzleZ: -604 * S, gripZ: 0.05, foreZ: -150 * S, foreY: -0.05,
     offset: new THREE.Vector3(0.16, -0.07, -0.16), adsZ: -0.4,
@@ -657,17 +657,18 @@ function kornet(ctx) {
 // ---------------------------------------------------------------- the 40 mm launcher: the carbine with an M203 under
 // its handguard (the left hand on the launcher's barrel, its trigger just ahead of the magazine)
 function launcher(ctx) {
-  const a = carbine(ctx, { fixed: true });
+  const a = carbine(ctx, { fixed: true }), rifle = new Set(ctx.g.children);
   const { M, add } = ctx;
   const lv = -60;
   add(lathe([[25, 132], [26, 136], [26, 430], [24.5, 434]], { v: lv, seg: 30 }), M.metal);
   add(lathe([[20, 200], [20, 434.2]], { v: lv, seg: 24 }), M.dark);
-  for (let u = 232; u < 420; u += 22) add(lathe([[26.6, u], [26.6, u + 8]], { v: lv, seg: 30 }), M.metal);
+  for (let u = 232; u < 420; u += 22) add(lathe([[25.5, u], [26.6, u], [26.6, u + 8], [25.5, u + 8]], { v: lv, seg: 30 }), M.metal);
   add(slab([[132, -30], [272, -30], [272, -36], [132, -36]], 30, { R: 2, b: 1 }), M.metal);
   add(slab([[122, -36], [150, -36], [150, -88, 4], [132, -96, 6], [122, -84]], 30, { R: 3, b: 3 }), M.metal);
   add(slab([[126, -88], [150, -88], [146, -112, 4], [122, -112, 4]], 13, { R: 2, b: 1.5, holes: [[[130, -92], [143, -92], [141, -108, 3], [126, -108, 3]]] }), M.metal);
   add(slab([[137, -88], [139, -96, 2], [136, -104, 2], [133, -104], [134, -97], [132, -90]], 5, { R: 0.5, b: 0.5 }), M.dark);
   add(slab([[300, -10], [330, -10], [330, -4, 2], [300, -4, 2]], 14, { x: -27, R: 1.5, b: 1 }), M.metal);
+  for (const o of ctx.g.children) if (!rifle.has(o)) o.userData.zone = 'm203';
   return { ...a, muzzleY: Y0 + lv * S, muzzleZ: -434 * S, foreZ: -300 * S, foreY: -0.089, charge: null, eject: null };
 }
 

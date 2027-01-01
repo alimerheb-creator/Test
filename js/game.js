@@ -5,6 +5,7 @@ import { Emitter, loadSettings, saveSettings, rand, clamp } from './util.js';
 import { World } from './world.js';
 import { weatherMaterial, setTextureSharpness, loadPhotos } from './textures.js';
 import { PAINT, loadPaint } from './paint.js';
+import { gunQuality } from './gunpaint.js';
 import { Buildings } from './buildings.js';
 import { Towers } from './towers.js';
 import { Weather } from './weather.js';
@@ -97,6 +98,7 @@ export class Game extends Emitter {
     await step();
     await Promise.all([loadPhotos(['high', 'ultra'].includes(this.qualityName())), loadPaint(this.qualityName())]);
     this.paint = PAINT;
+    gunQuality(this.qualityName());
     this.world = new World(this);
     // weathered painted steel for mods' ships and vehicles (see textures.js)
     this.weatherMaterial = (m, o) => weatherMaterial(m, this.world.tex && this.world.tex.grime, o);
