@@ -782,8 +782,9 @@ are red, a premium vehicle sits in the gold row at the top, and your **crew slot
   M249, PKP, XM250; SR-338, Mk 14 EBR, AWM, Barrett M82A1; P-19, Glock 17, Desert Eagle; premium HK416.
 
 For testing there is a separate mod that is **not** part of the game:
-[`extras/infinite-everything.sfmod.json`](extras/infinite-everything.sfmod.json). Import it from MODS → IMPORT
-MOD FILE: the RESEARCH screen shows ∞ RP, silver and gold (what you unlock stays unlocked), and in battle you, your ship and
+[`extras/infinite-everything.sfmod.json`](extras/infinite-everything.sfmod.json). The game only runs
+it signed with the owner's key and unlocked with its code (see "Who can run scripts" in MODDING.md), so this copy does nothing
+by itself. Signed: the RESEARCH screen shows ∞ RP, silver and gold (what you unlock stays unlocked), and in battle you, your ship and
 your aircraft take no damage and never run out of ammo, missiles, torpedoes, bombs or flares. Remove it to play
 normally.
 

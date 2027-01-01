@@ -443,8 +443,21 @@ side's tickets drain once it holds more than half of them.
 
 `script` is JavaScript, written as one string or a list of lines, that runs when the mod is applied. It gets an
 `api` object (and `THREE`, the three.js library). Any error is caught and shown on the MODS screen, and the game
-keeps running. Scripts run with full access to the game, so only import script mods you trust. Some web hosts
-block scripts. There, the data sections still apply, and the MODS screen says the script could not run.
+keeps running. Some web hosts block scripts. There, the data sections still apply, and the MODS screen says the
+script could not run.
+
+**Who can run scripts.** A script has full access to the game, so it could give endless money, ammo or health. The
+game therefore only runs the scripts of its own mods and of mods signed by Sixth Front; the script of any other mod
+stays off (its maps, weapons, colours and other data sections still work). To get a script mod approved, send it to
+Sixth Front. The owner signs it with `node tools/sign-mod.mjs <key.pem> <mod> <signed mod> [code]`; the key file never
+goes into this repository. Changing anything in a signed mod breaks its signature. With a code, the mod stays locked
+until that code is typed on the MODS screen. A mod can't take the id of one that comes with the game.
+
+**Limits for unsigned mods.** `infiniteAmmo` only works in signed mods, and the numbers that come close to it have
+narrower ranges: `mag` up to 250, `reserve` up to 900, gadget `ammo` up to 12 and `recharge` from 8 s, `grenades` up to
+6, `playerHealth` up to 200, `regenDelay` from 2 s, `regenRate` up to 50, `damageScale` from 0.5, `bulletDamage` from
+0.35, `spawnProtection` up to 5 s, tank `health` up to 3000, bots' `dmgMul` from 0.4, and no `scoring` value above the
+game's own.
 
 ```js
 // SCAR-H headshots do 50% more damage, and your kills knock nearby enemies into the air

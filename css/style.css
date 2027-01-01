@@ -648,6 +648,7 @@ input[type=range] { width: 100%; accent-color: var(--signal); }
 .mod-notes { margin: 0; padding-left: 18px; font-family: var(--font-mono); font-size: 0.7rem; line-height: 1.5; color: var(--signal); }
 .mod-item.error .mod-notes { color: var(--enemy); }
 .mod-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+.mod-code { width: 190px; min-height: 32px; padding: 4px 10px; font: 600 15px "IBM Plex Mono", monospace; letter-spacing: 0.08em; text-transform: uppercase; color: #fff; background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(255, 255, 255, 0.35); }
 .btn.small { padding: 7px 12px; font-size: 0.68rem; letter-spacing: 0.14em; }
 .btn.danger { color: var(--enemy); border-color: rgba(255, 75, 58, 0.4); }
 .btn:disabled { opacity: 0.4; cursor: default; }

@@ -255,7 +255,10 @@ export class UI {
     const b = e.target.closest('button[data-act]');
     if (!b) return;
     const id = b.dataset.id;
-    if (b.dataset.act === 'remove') {
+    if (b.dataset.act === 'unlock') {
+      if (!g.mods.unlock(id, $('mod-c-' + id).value)) { this._modMsg('That code is not right.', true); g.audio.empty(); return; }
+      this._modMsg('Unlocked. It stays unlocked on this device.');
+    } else if (b.dataset.act === 'remove') {
       if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'CONFIRM REMOVE'; return; }
       g.mods.remove(id);
       this._modMsg('Mod removed.');
@@ -295,11 +298,12 @@ export class UI {
         <div class="mod-top">
           <label class="check" for="mod-t-${esc(m.id)}"><input id="mod-t-${esc(m.id)}" type="checkbox" data-toggle="${esc(m.id)}" ${m.enabled ? 'checked' : ''} ${core(m) ? 'disabled' : ''}>
             <span class="mod-name">${esc(m.name)}</span></label>
-          <span class="mod-status">${core(m) ? 'BUILT IN · ' : ''}${statusText[m.status] || ''}</span>
+          <span class="mod-status">${core(m) ? 'BUILT IN · ' : ''}${m.locked && m.enabled ? 'LOCKED' : statusText[m.status] || ''}</span>
         </div>
         <p class="mod-meta">${esc([m.version && 'v' + m.version, m.author && 'by ' + m.author, m.hasScript && 'has script', m.hasMap && 'new map (the game restarts when you switch it)'].filter(Boolean).join(' · '))}</p>
         ${m.description ? `<p class="mod-desc">${esc(m.description)}</p>` : ''}
         ${m.messages.length ? `<ul class="mod-notes">${m.messages.slice(0, 12).map((x) => `<li>${esc(x)}</li>`).join('')}${m.messages.length > 12 ? `<li>…and ${m.messages.length - 12} more</li>` : ''}</ul>` : ''}
+        ${m.locked ? `<div class="mod-buttons"><input class="mod-code" id="mod-c-${esc(m.id)}" type="text" placeholder="CODE" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code for ${esc(m.name)}"><button class="btn small" data-act="unlock" data-id="${esc(m.id)}">UNLOCK</button></div>` : ''}
         <div class="mod-buttons">
           <button class="btn ghost small" data-act="up" data-id="${esc(m.id)}" ${i === 0 ? 'disabled' : ''}>UP</button>
           <button class="btn ghost small" data-act="down" data-id="${esc(m.id)}" ${i === list.length - 1 ? 'disabled' : ''}>DOWN</button>
@@ -405,7 +409,7 @@ export class UI {
       if (!ex) throw new Error(`the "${id}" mod isn't installed`);
       const res = await fetch(`mods/${ex.file}`);
       if (!res.ok) throw new Error(`could not load ${ex.file} (HTTP ${res.status})`);
-      m = mods.add(await res.text());
+      m = mods.add(await res.text(), true);
     }
     if (!m.enabled) mods.setEnabled(id, true);
     return m;
@@ -482,9 +486,9 @@ export class UI {
         const res = await fetch(`mods/${ex.file}`);
         if (!res.ok) continue;
         const text = await res.text();
-        const e = mods._entry(text, m.enabled);
+        const e = mods._entry(text, m.enabled, true);
         if (!e || e.id !== m.id || text === m.text || newer(m.version, e.version)) continue;
-        mods.add(text);
+        mods.add(text, true);
         changed = true;
       } catch (err) { /* offline: keep the installed copy */ }
     }

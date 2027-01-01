@@ -11,3 +11,4 @@ server/.wrangler/
 dedicated/www/
 native/build/
 __pycache__/
+*.pem

@@ -4,6 +4,7 @@
 // the game through hooks, events and an action API.
 // Every change is validated and clamped, and all mods are re-applied from a pristine snapshot, so
 // turning a mod off always restores the original game. See MODDING.md for the format.
+import { signedByUs, lockOf } from './modsign.js';
 import * as THREE from 'three';
 import {
   WEAPONS, GADGETS, PROJECTILES, CLASSES, CLASS_ORDER, MOVE, SCORE, DIFFICULTY, TEAMS,
@@ -148,6 +149,23 @@ const SCHEMA = {
   },
 };
 
+// What somebody else's mod (not the game's own, not signed by us) can set: the same settings, but nothing that amounts to
+// endless health, ammo or career money
+const FAIR = {
+  ...SCHEMA,
+  weapons: { ...SCHEMA.weapons, mag: num(1, 250, true), reserve: num(0, 900, true) },
+  gadgets: { ...SCHEMA.gadgets, ammo: num(0, 12, true), recharge: num(8, 600) },
+  classes: { ...SCHEMA.classes, grenades: num(0, 6, true) },
+  rules: {
+    ...SCHEMA.rules, playerHealth: num(1, 200), regenDelay: num(2, 60), regenRate: num(0, 50), damageScale: num(0.5, 10), bulletDamage: num(0.35, 10),
+    spawnProtection: num(0, 5), infiniteAmmo: { t: 'ours' },
+  },
+  scoring: Object.fromEntries(Object.keys(SCORE).map((k) => [k, num(0, Math.max(0, SCORE[k]), true)])),
+  tank: { ...SCHEMA.tank, health: num(1, 3000), reload: num(1, 60) },
+  difficulty: { ...SCHEMA.difficulty, reaction: pair(0, 1.5), aimError: num(0, 0.15), spreadMul: num(0, 5), dmgMul: num(0.4, 10) },
+};
+const ONLY_OURS = 'only mods made or approved by Sixth Front can';
+
 // Custom weapon model parts
 const PART = {
   shape: oneOf(['box', 'cylinder', 'sphere', 'cone']), size: { t: 'vec', n: 0, min: 0.001, max: 2 },
@@ -161,6 +179,7 @@ const MODEL = {
   boltAction: bool, pose: oneOf(['rifle', 'pistol']),
 };
 const MAX_PARTS = 80;
+const CODE_PREFIX = 'sixthfront.modcode.';   // the codes typed in for locked mods
 
 function parseColor(v) {
   if (typeof v === 'number' && Number.isFinite(v)) return Math.max(0, Math.min(0xffffff, Math.round(v)));
@@ -240,6 +259,7 @@ function applyFields(target, patch, schema, path, tables, log, key) {
     if (field === 'base' || field.startsWith('_')) continue;
     const spec = schema[field];
     if (!spec) { log.push(`${path}.${field}: unknown setting (ignored)`); continue; }
+    if (spec.t === 'ours') { if (value) log.push(`${path}.${field}: ${ONLY_OURS} change this`); continue; }
     const [ok, v, msg] = coerce(spec, value, `${path}.${field}`, tables, key);
     if (msg) log.push(msg);
     if (ok) target[field] = v;
@@ -297,7 +317,7 @@ export function parseMod(text) {
 }
 
 const MAP_TABLES = () => ({ MAP, FLAGS, HQS, BUILDINGS, ROADS, TERRAIN, VEGETATION, MAP_PROPS });
-const KNOWN_SECTIONS = new Set(['format', 'id', 'name', 'version', 'author', 'description', 'weapons', 'gadgets', 'projectiles', 'classes',
+const KNOWN_SECTIONS = new Set(['sign', 'lock', 'format', 'id', 'name', 'version', 'author', 'description', 'weapons', 'gadgets', 'projectiles', 'classes',
   'movement', 'rules', 'scoring', 'vehicles', 'teams', 'difficulty', 'atmosphere', 'botNames', 'map', 'script', 'battle', 'battles', 'maps']);
 // The base game's battle: infantry and tanks on the normal maps
 export const NORMAL_BATTLE = 'normal';
@@ -438,8 +458,11 @@ export class ModManager {
 
   // A mod file that couldn't be read back (storage was full when it was saved): mods that ship with the game
   // are fetched again from the game's mods folder. Runs once at startup, before the battlefield is built.
+  // A mod of the game's that was kept in storage is read from the folder again too, so that nobody's own file can pass
+  // for one of them.
   async recoverMissing() {
-    if (!this.missing.length) return;
+    const check = this.list.filter((m) => !m.ours && !m.signed);
+    if (!this.missing.length && !check.length) return;
     let idx = null;
     try { const r = await fetch('mods/index.json'); if (r.ok) idx = await r.json(); } catch (e) { idx = null; }
     const files = idx && Array.isArray(idx.mods) ? idx.mods : [];
@@ -450,12 +473,20 @@ export class ModManager {
       try {
         const r = await fetch(`mods/${f.file}`);
         if (!r.ok) continue;
-        const entry = this._entry(await r.text(), x.enabled);
+        const entry = this._entry(await r.text(), x.enabled, true);
         if (!entry || entry.id !== x.id) continue;
         this.list.splice(this._slot(this.list, x.after), 0, entry);
         this.missing = this.missing.filter((m) => m !== x);
       } catch (e) { /* offline: stays listed for next time */ }
     }
+    await Promise.all(check.map(async (m) => {
+      const f = files.find((x) => x && slugify(x.id || x.name) === m.id && typeof x.file === 'string' && /^[\w.-]+$/.test(x.file));
+      if (!f) return;
+      try {
+        const r = await fetch(`mods/${f.file}`), entry = r.ok ? this._entry(await r.text(), m.enabled, true) : null, i = this.list.indexOf(m);
+        if (entry && entry.id === m.id && i >= 0) this.list[i] = entry;
+      } catch (e) { /* not there: its code stays off */ }
+    }));
     this._save();
   }
 
@@ -465,10 +496,13 @@ export class ModManager {
     for (const m of files || []) if (m && (m.id || m.name)) this.shipped.add(slugify(m.id || m.name));
   }
 
-  _entry(text, enabled) {
+  // ours: the text comes from the game's own mods folder. Everything else is the player's, and runs code only if we
+  // signed it (and, when it has a lock, once its code has been typed in)
+  _entry(text, enabled, ours = false) {
     try {
-      const mod = parseMod(text);
+      const mod = parseMod(text), signed = !ours && signedByUs(mod), locked = signed && !!mod.lock && lockOf(mod.id, KV.get(CODE_PREFIX + slugify(mod.id)) || '') !== mod.lock;
       return {
+        ours: ours || (signed && !locked), signed, locked,
         id: slugify(mod.id || mod.name), name: String(mod.name).slice(0, 48), version: String(mod.version || ''),
         author: String(mod.author || ''), description: String(mod.description || '').slice(0, 300),
         hasScript: !!mod.script, hasMap: mod.map !== undefined || isObj(mod.maps), enabled, text, mod, status: 'ok', messages: [], mapMessages: [],
@@ -565,15 +599,26 @@ export class ModManager {
   }
 
   // Add (or replace) a mod from file text. Returns the entry; throws on invalid files.
-  add(text) {
+  add(text, ours = false) {
     parseMod(text);
     this._fresh();
-    const entry = this._entry(text, true);
+    const entry = this._entry(text, true, ours);
+    if (!entry.ours && !entry.signed && (HIDDEN_MODS.includes(entry.id) || (this.shipped && this.shipped.has(entry.id)))) throw new Error(`"${entry.name}" has the id of a mod that comes with the game. Use that one, or give yours another id.`);
     const i = this.list.findIndex((m) => m.id === entry.id);
     if (i >= 0) { entry.enabled = this.list[i].enabled; this.list[i] = entry; }
     else this.list.push(entry);
     this._save();
     return entry;
+  }
+
+  // Opens a locked mod with its code. The code is kept, so it's typed once on each device.
+  unlock(id, code) {
+    const i = this.list.findIndex((m) => m.id === id), m = this.list[i];
+    if (!m || !m.locked || lockOf(m.mod.id, code) !== m.mod.lock) return false;
+    KV.set(CODE_PREFIX + id, String(code));
+    this.list[i] = { ...this._entry(m.text, true), savedText: m.savedText };
+    this._save();
+    return true;
   }
 
   remove(id) {
@@ -892,7 +937,7 @@ export class ModManager {
   }
 
   _apply(entry) {
-    const mod = entry.mod, log = entry.messages;
+    const mod = entry.mod, log = entry.messages, S = entry.ours ? SCHEMA : FAIR;
     const tables = { weapons: WEAPONS, gadgets: GADGETS, projectiles: PROJECTILES, classes: CLASSES };
     const keyed = (section, table, schema, onCreate, onPatched) => {
       const patches = mod[section];
@@ -914,8 +959,8 @@ export class ModManager {
         if (onPatched) onPatched(target, patch, before);
       }
     };
-    keyed('projectiles', PROJECTILES, SCHEMA.projectiles, (t, key, base) => { t.behavior = t.behavior || base; });
-    keyed('weapons', WEAPONS, SCHEMA.weapons, (t, key) => { t.id = key; }, (t, patch, before) => {
+    keyed('projectiles', PROJECTILES, S.projectiles, (t, key, base) => { t.behavior = t.behavior || base; });
+    keyed('weapons', WEAPONS, S.weapons, (t, key) => { t.id = key; }, (t, patch, before) => {
       // A new tactical reload time keeps the empty reload in proportion unless that's set too
       if (patch.reload !== undefined && patch.reloadEmpty === undefined && before.reloadEmpty) {
         t.reloadEmpty = +(t.reload * (before.reloadEmpty / before.reload)).toFixed(2);
@@ -923,8 +968,8 @@ export class ModManager {
       if (patch.reloadType === 'box' && patch.openBolt === undefined) t.openBolt = true;
       if (patch.reloadType && patch.reloadType !== 'box' && patch.openBolt === undefined) t.openBolt = false;
     });
-    keyed('gadgets', GADGETS, SCHEMA.gadgets);
-    keyed('classes', CLASSES, SCHEMA.classes, (t, key) => { t.id = key; });
+    keyed('gadgets', GADGETS, S.gadgets);
+    keyed('classes', CLASSES, S.classes, (t, key) => { t.id = key; });
     // class order: new classes are appended, hidden ones removed (at least one must remain)
     for (const key of Object.keys(mod.classes || {})) {
       const c = CLASSES[key];
@@ -938,13 +983,13 @@ export class ModManager {
     }
 
     const flat = (section, target, schema) => { if (mod[section] !== undefined) applyFields(target, mod[section], schema, section, tables, log); };
-    flat('movement', MOVE, SCHEMA.movement);
-    flat('rules', RULES, SCHEMA.rules);
-    flat('scoring', SCORE, SCHEMA.scoring);
+    flat('movement', MOVE, S.movement);
+    flat('rules', RULES, S.rules);
+    flat('scoring', SCORE, S.scoring);
     if (mod.vehicles !== undefined) {
       if (isObj(mod.vehicles)) {
         for (const k of Object.keys(mod.vehicles)) if (k !== 'tank') log.push(`vehicles.${k}: only "tank" is supported`);
-        if (mod.vehicles.tank !== undefined) applyFields(VEHICLES.tank, mod.vehicles.tank, SCHEMA.tank, 'vehicles.tank', tables, log);
+        if (mod.vehicles.tank !== undefined) applyFields(VEHICLES.tank, mod.vehicles.tank, S.tank, 'vehicles.tank', tables, log);
       } else log.push('vehicles: expected an object');
     }
     if (mod.teams !== undefined) {
@@ -954,7 +999,7 @@ export class ModManager {
     if (mod.difficulty !== undefined) {
       for (const [k, patch] of Object.entries(mod.difficulty || {})) {
         if (!DIFFICULTY[k]) { log.push(`difficulty.${k}: use easy, normal or hard`); continue; }
-        applyFields(DIFFICULTY[k], patch, SCHEMA.difficulty, `difficulty.${k}`, tables, log);
+        applyFields(DIFFICULTY[k], patch, S.difficulty, `difficulty.${k}`, tables, log);
       }
     }
     if (mod.atmosphere !== undefined) {
@@ -984,6 +1029,7 @@ export class ModManager {
 
   _runScript(entry, code) {
     if (typeof code !== 'string') { entry.messages.push('Script: "script" must be text or a list of lines'); return; }
+    if (!entry.ours) { entry.messages.push(entry.locked ? 'Locked: type its code below.' : `Its script is off: ${ONLY_OURS} run code. Its maps, weapons and colours still work.`); return; }
     const api = this._api(entry);
     try {
       // eslint-disable-next-line no-new-func
