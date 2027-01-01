@@ -10,3 +10,4 @@ ios/SixthFront/Info.plist
 server/.wrangler/
 dedicated/www/
 native/build/
+__pycache__/
