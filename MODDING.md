@@ -266,6 +266,8 @@ Points for `kill`, `headshot`, `assist`, `capture`, `neutralize`, `revive`, `res
 
 A list of up to two teams: first yours, then the enemy. Fields: `name` (16 chars) and uniform colours
 `helmet`, `top`, `pants`, `vest`, `tank`. The HUD always shows friendlies in blue and enemies in red.
+A tank's camouflage is set with `tank.setSkin('desert')` (the names are in `game.paint.SKINS`, js/paint.js; 'standard' is made from the team's `tank` colour).
+
 The first team's tank is the M1A2 Abrams model (`js/abrams.js`), the second's the T-90A (`js/t90.js`), both made by `tools/tanks.mjs`: `tank` paints its
 body (the tracks, guns, lamps and stowage keep their own colours), and changing it rebuilds the model once for every
 tank of that team.

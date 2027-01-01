@@ -191,6 +191,10 @@ branch**, pick this branch and the **/ (root)** folder, and save. The game then 
   people are easier to spot against the ground. Getting into a vehicle or a seat (and out of it) the view moves
   there instead of jumping. Bullets do 70% of their old damage to soldiers (a rifle takes about six
   body hits up close), so you have time to see where you're being shot from.
+- **Vehicle paint**: VEHICLE PAINT in the settings picks the camouflage of the tank or Black Hawk you drive: standard,
+  woodland, desert, winter, urban, digital, midnight or veteran. Looks only, it never changes how a vehicle fights. Each
+  vehicle has one painted picture (js/paint.js, js/paintart.js) that does for every skin: chips down to bare metal on the
+  edges, panel lines, bolts, streaks, mud. On LOW it's half the size and without the relief, and costs no more than before.
 - **In your hands**: tactical gloves (coyote brown with dark cuffs and palms) and camouflage sleeves of woven cloth, the support arm reaching in from the lower left, and flat dark earth furniture (handguard, stock, grip, magazine) on the assault rifles. A mod's army uniform replaces the camouflage with its own colour.
 - **Barrel smoke**: each shot leaves a faint puff at the muzzle, and a barrel heated by a long burst smokes afterwards, thin wisps curling up past the sights.
 - **Graphics**: a gritty grade (a firmer contrast curve, cooler shadows and warmer lights), fine grit on the ground close to you, HDR rendering with ambient occlusion (from Medium up: soft shadowing in corners, under vehicles and where things meet the ground), sunlit haze (distant ground glows toward the sun), cloud shadows drifting over the land, heat haze shimmering behind jet engines and round explosions, sunlight glowing through leaves and grass when you look toward it, bullet holes in walls, crates, rock, metal and the ground, spent cases flying out of the ejection port (red shells from the shotgun), tank tracks pressed into the dirt behind every tank, soft contact shadows under distant soldiers and tanks (beyond the reach of the sun's shadows), ships of weathered steel (rust weeping down the sides, plate seams, a stained waterline, non-skid decks), ships trailing a wake of broken foam that spreads and fades behind them, bloom, sun glare and lens ghosts, ACES tone mapping with colour grading,
@@ -1103,6 +1107,8 @@ The real 3D models, converted and slimmed for the game:
   License) and on Superhive (formerly Blender Market): an explosion rendered in Blender in 120 frames. Changed for the
   game: cropped, and 43 of its frames packed into one sheet.
 
+The paint of those three (panel lines, rivets, scratches, chips, rain streaks, camouflage) is made in Blender for this
+game too (`tools/blender/paint_bake.py`, `paint_art.py`), and so are the gloved hands (`hand.py`, `hand_bake.py`).
 The M1A2 Abrams, the T-90A and the UH-60M Black Hawk are the game's own, modelled in code (`tools/tanks.mjs`,
 `tools/t90.mjs`, `tools/blackhawk.mjs`). Up to version 1.79.0 they were other people's models, one of them (the T-90) for
 non-commercial use only; the Godot edition in `godot/` still has those three, so that edition must stay free:

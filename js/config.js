@@ -219,6 +219,7 @@ export const DEFAULT_SETTINGS = {
   weather: 'auto',       // auto (the map's, and now and then rain), clear, rain or storm
   launcher: 'both',      // the missile launcher you carry: both, stinger (aircraft), kornet (tanks) or none
   carDrop: true,         // a car by parachute can be called in (SPECIAL OPTIONS)
+  paint: 'standard',     // the camouflage on the vehicle you drive (looks only; paint.js)
   outlines: true,        // a rim of light round soldiers (cool on your side, warm on the enemy): easier to spot
   difficulty: 'normal',
   tickets: 250,

@@ -3,6 +3,7 @@ import { CLASSES, CLASS_ORDER, WEAPONS, GADGETS, DIFFICULTY, TEAMS, MAP } from '
 import { saveSettings, formatTime, esc } from './util.js';
 import { MyMaps } from './mymaps.js';
 import { OWN_MAP } from './ownmap.js';
+import { SKINS } from './paint.js';
 import { parseMod, slugify, CORE_MODS, BUILTIN_BATTLES, NORMAL_MAPS, NORMAL_MODES, HIDDEN_MODS } from './mods.js';
 
 const $ = (id) => document.getElementById(id);
@@ -56,6 +57,8 @@ export class UI {
     bind('set-sens', 'sensitivity', Number, () => { $('sens-val').textContent = s.sensitivity.toFixed(2); });
     bind('set-fov', 'fov', Number, () => { $('fov-val').textContent = `${s.fov}°`; });
     bind('set-quality', 'quality', (v) => v, () => g.applyQuality());
+    $('set-paint').innerHTML = Object.entries(SKINS).map(([id, k]) => `<option value="${id}">${k.name}</option>`).join('');
+    bind('set-paint', 'paint', (v) => v, () => g.emit('paint'));
     bind('set-weather', 'weather', (v) => v, () => { if (g.weather && g.state === 'menu') g.weather.pick(); });
     bind('set-vol', 'volume', Number, () => { g.audio.setVolume(s.volume); $('vol-val').textContent = `${Math.round(s.volume * 100)}%`; });
     bind('set-tsens', 'touchSens', Number, () => { g.input.touchSens = s.touchSens; this._syncLabels(); });

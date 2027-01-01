@@ -5,6 +5,7 @@ import { clamp, wrapAngle, rayAABB, rand, dirFromAngles, randomInCone } from './
 import { Gun } from './weapons.js';
 import { ABRAMS } from './abrams.js';
 import { T90 } from './t90.js';
+import { layPaint, paintMaterial, skinOf } from './paint.js';
 
 const HW = 1.95, HL = 3.55;
 let MAT = null, WRECK = null, GRIME = null;
@@ -15,12 +16,14 @@ const GEOS = {};
 // sight, smoke dischargers and engine grilles. Mud and dust are baked into the paint low down (vertex colours);
 // the material adds mottling on top (tankMaterial)
 const _tc = new THREE.Color(), MUD = new THREE.Color(0x5b4b38);
-function weather(geo, y0) {
+function weather(geo, y0, painted = null) {
   const pos = geo.attributes.position, col = geo.attributes.color;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i) + y0, z = pos.getZ(i);
     const n = Math.sin(x * 3.1 + z * 1.7) * 0.5 + Math.sin(z * 4.3 - x * 2.2) * 0.5;
     const dirt = clamp((1.15 - y) / 0.95, 0, 1) * (0.55 + 0.25 * n);
+    // (on the painted picture the mud goes on top, in the shader)
+    if (painted && painted.uv[i * 2] >= 0) { painted.mud[i] = clamp(dirt, 0, 0.85) * 255; continue; }
     _tc.setRGB(col.getX(i), col.getY(i), col.getZ(i)).lerp(MUD, clamp(dirt, 0, 0.85));
     col.setXYZ(i, _tc.r, _tc.g, _tc.b);
   }
@@ -48,6 +51,16 @@ function packedParts(D) {
   }
   return ABR;
 }
+// A hull, turret or barrel laid out on its painted picture (paint.js), once for each model
+const LAID = new Map();
+function laid(D, name) {
+  const R = packedParts(D)[name], who = D === ABRAMS ? 'abrams' : 't90', k = who + name;
+  if (!LAID.has(k)) {
+    const q = layPaint(who, name.split('@')[0], { pos: R.pos.array, nor: R.nor.array, mats: R.mats, ao: R.ao, index: R.index.array }, new Set(['body', 'detail'].map((m) => D.mats.indexOf(m))));
+    LAID.set(k, q && { pos: new THREE.BufferAttribute(q.pos, 3), nor: new THREE.BufferAttribute(q.nor, 3), mats: q.mats, ao: q.ao, index: new THREE.BufferAttribute(q.index, 1), uv: q.uv, mud: new Uint8Array(q.n) });
+  }
+  return LAID.get(k);
+}
 const shade = (col, i, ao) => { const a = 0.28 + (0.72 * ao) / 255; col[i * 3] *= a; col[i * 3 + 1] *= a; col[i * 3 + 2] *= a; };
 // (ultra: the full close-up model, else the lighter one; far off and the wreck the same for every quality)
 function realGeos(D, team, ultra) {
@@ -57,12 +70,13 @@ function realGeos(D, team, ultra) {
     scorch: 0x2c2a27, rust: 0x59402c };
   const cols = D.mats.map((m) => new THREE.Color(PAL[m] ?? 0x5c5c58));
   const make = (name, y0) => {
-    const r = R[name], g = new THREE.BufferGeometry(), n = r.mats.length, col = new Float32Array(n * 3);
+    const r = (/^(hull|turret|barrel)/.test(name) && laid(D, name)) || R[name], g = new THREE.BufferGeometry(), n = r.mats.length, col = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { const c = cols[r.mats[i]]; col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
     g.setAttribute('position', r.pos); g.setAttribute('normal', r.nor); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(r.index);
     g.computeBoundingSphere();
     g.userData.real = true;
-    weather(g, y0);
+    weather(g, y0, r.uv ? r : null);
+    if (r.uv) { g.setAttribute('uv', new THREE.BufferAttribute(r.uv, 2)); g.setAttribute('mud', new THREE.BufferAttribute(r.mud, 1, true)); g.userData.paint = D === ABRAMS ? 'abrams' : 't90'; }
     // the shade baked into the model: corners and undersides that see little sky are darker
     for (let i = 0; i < n; i++) shade(col, i, r.ao[i]);
     return g;
@@ -260,6 +274,23 @@ export class Tank {
     }
     this.hull.visible = false;
     this.game.scene.add(this.hull);
+    this.setSkin(this.skin);
+  }
+
+  // The camouflage it wears (paint.js). Each tank starts in its team's own; yours takes the one you picked
+  setSkin(id) {
+    this.skin = skinOf(id);
+    const low = (this.game.qualityName ? this.game.qualityName() : 'high') === 'low';
+    this._paint = paintMaterial(this.team === 0 ? 'abrams' : 't90', this.skin, TEAMS[this.team].tank, { low, mud: true });
+    this._wear();
+  }
+
+  // (a model a mission has dressed the tank in has no place on the painted picture: that and the wreck keep the plain paint)
+  _wear() {
+    for (const m of [this.hullMesh, this.turretMesh, this.barrelMesh]) {
+      const want = m.geometry.userData.paint ? this._paint : MAT;
+      if (m.material !== want && m.material !== WRECK) m.material = want;
+    }
   }
 
   _setWreck(w) {
@@ -275,10 +306,12 @@ export class Tank {
       this._far = false;
     }
     if (this.gearMesh) this.gearMesh.visible = this.linkMesh.visible = this.hullMesh.geometry === G.hull;
+    this._wear();
   }
 
   // The tank's close-up or far model, by how far it is from the camera (not when a mission has dressed it as another)
   _lod() {
+    this._wear();
     const G = this._geos, cam = this.game.camera;
     if (!G || !G.far || !cam || !this.hullMesh.geometry.userData.real || this.hullMesh.geometry === G.wreck) return;
     const q = this.game.qualityName ? this.game.qualityName() : 'high', d = LOD_DIST[q] || 120;
@@ -325,6 +358,7 @@ export class Tank {
     this.input.throttle = 0; this.input.steer = 0; this.input.fire = false; this.input.fireMG = false;
     this.input.aimYaw = this.yaw; this.input.aimPitch = 0;
     this.coax.refill(true);
+    if (this.skin !== 'standard') this.setSkin('standard');
     this._setWreck(false);
     this.hull.visible = true;
     this._ground(1);
@@ -339,6 +373,7 @@ export class Tank {
     if (!this.alive || this.driver) return false;
     this.driver = s;
     s.vehicle = this;
+    if (s.isPlayer) this.setSkin(this.game.settings.paint);
     s.stance = 0;
     s.sprinting = false;
     s.adsT = 0;
