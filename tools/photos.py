@@ -224,6 +224,69 @@ def blades():
     return on.resize((512, 512), Image.LANCZOS)
 
 
+def crisp(im, k, r=2.5):
+    """its fine grain turned up (an unsharp mask that wraps round)"""
+    a = np.asarray(im, np.float32) / 255; n = a.shape[0]
+    f = np.fft.fftfreq(n)[:, None] ** 2 + np.fft.fftfreq(n)[None, :] ** 2
+    soft = np.stack([np.fft.ifft2(np.fft.fft2(a[..., c]) * np.exp(-f * r * r * 19.7)).real for c in range(3)], -1)
+    return pic(a + (a - soft) * k)
+
+
+def detail(S=512):
+    """What you see of plaster or concrete from close by, a metre of it: the slopes of its grain (red and green), and its
+    light and dark (blue), to lay over the walls' own photo"""
+    a = np.asarray(raw('white_plaster_02', 'nor_gl', '2k').resize((S, S), Image.BOX), np.float32) / 255 * 2 - 1
+    f = np.fft.fftfreq(S)[:, None] ** 2 + np.fft.fftfreq(S)[None, :] ** 2; high = lambda q, r: np.fft.ifft2(np.fft.fft2(q) * (1 - np.exp(-f * (S / r) ** 2 * 2))).real
+    x, y = high(a[..., 0], 5), high(a[..., 1], 5); c = high(lin(raw('white_plaster_02', res='2k').resize((S, S), Image.BOX)).mean(-1), 4)
+    return pic(np.stack([0.5 + 0.9 * x, 0.5 + 0.9 * y, 0.5 + c / c.std() * 0.11], -1))
+
+
+def noise(S, seed, lo, hi, slope=1.0, ax=1.0, ay=1.0):
+    """tiling noise of waves between lo and hi a tile, 0 on average, 1 its spread"""
+    rng = np.random.default_rng(seed); fy, fx = np.fft.fftfreq(S)[:, None] * S * ay, np.fft.fftfreq(S)[None, :] * S * ax; r = np.hypot(fx, fy)
+    q = np.fft.ifft2(np.fft.fft2(rng.standard_normal((S, S))) * np.where((r >= lo) & (r <= hi), np.maximum(r, 1) ** -slope, 0)).real
+    return q / q.std()
+
+
+def wear(S=1024):
+    """Six metres and a bit of what years and war do to a wall, two storeys high. Red: how far it is to the edge of where the
+    plaster has come off (half = the edge itself, so it stays sharp from close by); green: dirt the rain ran down from the
+    ledges at the top, the middle; blue: bullet marks, pale round a dark hole (half = none)"""
+    from scipy.ndimage import distance_transform_edt as edt, label
+    px = 6.4 / S; y, x = np.mgrid[0:S, 0:S].astype(np.float32)
+    h = noise(S, 5, 1, 5, 0.6) + noise(S, 6, 7, 180, 1.75) * 0.34; off = h > 1.25
+    lab, n = label(off); off = (np.bincount(lab.ravel()) > 60)[lab] & off  # (no specks)
+    lab, n = label(~off); off = off | ~((np.bincount(lab.ravel()) > 60)[lab])
+    t = np.tile(off, (3, 3)); dist = (edt(t) - edt(~t))[S:2 * S, S:2 * S] * px
+    r = np.clip(0.5 + dist / 0.5, 0, 1)
+    # (rows run down the picture, and v up it: the top of a storey is at rows 0 and S/2)
+    rng = np.random.default_rng(9); g = np.zeros((S, S), np.float32); d = (y % (S / 2)) * px
+    for k in range(230):
+        cx, w, ln, a, st = rng.random() * S, 0.6 + rng.random() ** 2 * 6, 0.25 + rng.random() ** 2 * 2.6, 0.25 + rng.random() * 0.75, rng.integers(2)
+        dx = (x - cx - 1.6 * np.sin(d * (2 + k % 5) + k)) ; dx = np.abs((dx + S / 2) % S - S / 2)
+        g = np.maximum(g, np.clip(1 - dx / w, 0, 1) ** 0.7 * a * np.clip(1 - d / ln, 0, 1) ** 0.8 * (((y >= S / 2) * 1) == st))
+    g = np.clip(g * (0.75 + 0.25 * noise(S, 12, 20, 300, 0.4)) + 0.16 * np.clip(noise(S, 13, 2, 400, 0.9) * 0.5 + 0.5, 0, 2), 0, 1)
+    b = np.zeros((S, S), np.float32)
+    for c in range(9):
+        cx, cy, n = rng.random() * S, rng.random() * S, rng.integers(5, 15); spread = 30 + rng.random() * 90
+        for k in range(n):
+            px0, py0, rad = cx + rng.normal() * spread, cy + rng.normal() * spread * 0.6, 2.6 + rng.random() * 4.2
+            dx, dy = (x - px0 + S / 2) % S - S / 2, (y - py0 + S / 2) % S - S / 2
+            q = np.hypot(dx, dy) * (1 + 0.28 * np.sin(np.arctan2(dy, dx) * (3 + k % 4) + k)) / rad
+            b = np.where(q < 1.5, np.where(q < 0.42, -1.0, np.clip((1.5 - q) * 1.6, 0, 1) * 0.9), b)
+    return pic(np.stack([r, g, 0.5 + 0.5 * b], -1))
+
+
+def floors(S=1024):
+    """Four floors on one picture, each with a border of itself round it so they don't run into each other: tiles, boards,
+    a chequered one and little squares of stone"""
+    c, e = S // 2, 16; out = Image.new('RGB', (S, S))
+    for k, (name, mean, con, sat) in enumerate([('floor_tiles_06', 0.5, 0.95, 0.7), ('laminate_floor_02', 0.34, 1.35, 1.0), ('checkered_pavement_tiles', 0.42, 1.15, 0.45), ('marble_tiles', 0.56, 0.75, 0.5)]):
+        a = np.asarray(size(crisp(even(raw(name), mean=mean, contrast=con, sat=sat, flat=0.15), 0.5), c - 2 * e))
+        out.paste(Image.fromarray(np.pad(a, ((e, e), (e, e), (0, 0)), 'wrap')), (k % 2 * c, k // 2 * c))
+    return out
+
+
 WANT = {
     'blades': lambda: (blades(), 80),
     'spray': lambda: (branch(), 80),
@@ -234,14 +297,17 @@ WANT = {
     'grass': lambda: (size(even(raw('forrest_ground_01', res='2k'), contrast=0.85, sat=0.3, flat=0.8), 1024), 74),
     'rock': lambda: (size(even(raw('rock_face_03'), contrast=0.9, sat=0.6, flat=0.6), 1024), 76),
     'rockN': lambda: (normal('rock_face_03', 512), 80),
-    'plaster': lambda: (size(even(raw('concrete_wall_003'), mean=0.68, contrast=0.5, sat=0.6, flat=0.45), 1024), 76),
-    'plasterN': lambda: (normal('concrete_wall_003', 512), 82),
-    'brick': lambda: (size(pic(srgb(np.maximum(lin(raw('brick_wall_001')), 1e-4) * 1.15)), 512), 78),
-    'brickN': lambda: (normal('brick_wall_001', 512), 80),
+    # (a house's walls: the photo evened out so its tile doesn't show, its fine grain turned up)
+    'plaster': lambda: (size(crisp(even(raw('painted_plaster_wall', res='2k'), mean=0.66, contrast=1.5, sat=0.5, flat=0.8), 1.0), 1024), 78),
+    'plasterN': lambda: (normal('painted_plaster_wall', 512), 84),
+    'brick': lambda: (size(pic(srgb(np.maximum(lin(raw('red_brick', res='2k')), 1e-4) * 1.1)), 512), 86),
+    'brickN': lambda: (normal('red_brick', 512, '2k'), 84),
+    'detail': lambda: (detail(), 88),
+    'wear': lambda: (wear(), 84),
     # (roofs and floors keep their own light and dark, evened out over the whole picture)
     'roof': lambda: (size(pic(srgb(np.maximum(lin(raw('clay_roof_tiles_02')), 1e-4) ** 0.9 * 1.05)), 512), 74),
     'roofN': lambda: (size(normal('clay_roof_tiles_02', 512), 512), 74),
-    'floor': lambda: (size(even(raw('floor_tiles_06'), mean=0.5, contrast=0.95, sat=0.7, flat=0.15), 512), 74),
+    'floor': lambda: (floors(), 80),
     'concrete': lambda: (size(even(raw('concrete_layers_02'), mean=0.5, contrast=1.1, sat=0.7, flat=0.3), 512), 80),
     'concreteN': lambda: (normal('concrete_layers_02', 512), 82),
     'metal': lambda: (size(even(raw('worn_corrugated_iron'), mean=0.58, contrast=0.75, sat=0.7, flat=0.5), 512), 80),

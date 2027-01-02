@@ -47,7 +47,7 @@ def net(R, crease=()):
     s = Surf(zs, fn); s.keys = [i / (K - 1) for i in range(K)]; return s
 
 class Kit:
-    def __init__(s, L=0, dz=0.6): s.L = L; s.dz = dz; s.g = []; s.hinges = {}
+    def __init__(s, L=0, dz=0.6): s.L = L; s.dz = dz; s.g = []; s.hinges = {}; s.old = False  # (old: the crew of an old plane)
     # every piece of surface goes through here. part: what moves (body, pit, glass, cs:...); paint: what it's made of; name: what
     # it's called for its panels; uv: metres along and across it; k: how finely it's painted
     def add(s, part, V, F, uv, paint='skin', name=None, one=False, k=1.0, soft=38):
@@ -146,10 +146,10 @@ class Kit:
         if root: wall(part, 0.0, *L[0], -1, name + 'e')
         # a rounded tip
         if tip:
-            f, r = L[-1]; cl = cc(f, r); e = lin(1.0); h = e[4] * e[3] * 0.5; dr = span[-1]; rows = [pt(1.0, cl, 1)]
+            f, r = L[-1]; cl = cc(f, r); e = lin(1.0); h = e[4] * e[3] * 0.5; dr = span[-1]; rows = [pt(1.0, cl, -1)]; up = [pt(1.0, cl, 1)]
             for a, kk in ((0.55, 0.8), (0.9, 0.42), (1.0, 0.0)) if not s.L else ((1.0, 0.0),):
-                q2 = e.copy(); q2[0] += dr[0] * h * a; q2[1] += dr[1] * h * a; q2[2] += e[3] * 0.02 * a; q2[3] *= 1 - 0.035 * a; q2[4] *= kk; rows.append(pt(1.0, cl, 1, q2)); rows.insert(0, pt(1.0, cl, -1, q2)) if kk else None
-            rows.insert(0, pt(1.0, cl, -1)); G = np.stack(rows); s.grid(part, G, np.stack([np.broadcast_to(np.linspace(0, 0.1, len(G))[:, None], G.shape[:2]), np.broadcast_to(cl * e[3], G.shape[:2])], -1), pt(0.97, cl, 1).mean(0), paint=paint, name=name + 'tip', **o)
+                q2 = e.copy(); q2[0] += dr[0] * h * a; q2[1] += dr[1] * h * a; q2[2] += e[3] * 0.02 * a; q2[3] *= 1 - 0.035 * a; q2[4] *= kk; rows.append(pt(1.0, cl, -1, q2)); up.insert(0, pt(1.0, cl, 1, q2)) if kk else None
+            G = np.stack(rows + up); s.grid(part, G, np.stack([np.broadcast_to(np.linspace(0, 0.1, len(G))[:, None], G.shape[:2]), np.broadcast_to(cl * e[3], G.shape[:2])], -1), pt(0.97, cl, 1).mean(0), paint=paint, name=name + 'tip', **o)
         # what moves
         for m in cs:
             kind, a, b, c = m[:4]; le = m[4:5] == ('le',); nm = f"cs:{m[5] if len(m) > 5 else kind}"; g = 0.004 / ln; rows = [a + g] + [v for v in w if a + 1e-6 < v < b - 1e-6] + [b - g]; f, r = (0.0, c - 0.0015) if le else (c + 0.0015, 1.0)
@@ -268,13 +268,16 @@ class Kit:
             p = np.stack([X, Y, E[..., 2]], -1)
             if off: o = np.stack([X / np.maximum(w, 0.05) * h, (Y - E[..., 1]) / np.maximum(h, 0.03) * w, 0 * X], -1); p = p + o / np.maximum(1e-6, np.linalg.norm(o, axis=-1, keepdims=True)) * off
             return p
-        b = np.linspace(math.pi / 2, 0, m + 1); Z, B = np.meshgrid(z, b, indexing='ij'); G = arc(Z, B); mid = np.stack([0 * z, edge(z)[:, 1] - 0.2, z], 1); s.grid('glass', G, np.stack([Z, B], -1), mid, paint=glass, name='glass')
+        b = np.linspace(math.pi / 2, 0, m + 1); Z, B = np.meshgrid(z, b, indexing='ij'); G = arc(Z, B); mid = np.stack([0 * z, edge(z)[:, 1] - 0.2, z], 1)
+        if glass: s.grid('glass', G, np.stack([Z, B], -1), mid, paint=glass, name='glass')
         if s.L: return
+        # (an open cockpit: a padded rim instead)
+        if not glass: zz = z0 + (z1 - z0) * (0.5 - 0.5 * np.cos(np.linspace(0, math.pi, 22))); s.tube(edge(zz) + np.array([0, 0.008, 0]), 0.026, 6, paint='leather', name='rim', part='pit')
         fr = dict(part='pit', paint='frame', name='frame', k=0.8)
         # the sill's rail, and an arch at each frame
-        zz = z0 + (z1 - z0) * (0.5 - 0.5 * np.cos(np.linspace(0, math.pi, 30))); E = edge(zz); up = arc(zz, 0 * zz + 0.0, 0.004); hi = []
-        t0 = f(zz); A0 = S.at(zz, np.minimum(1, t0 + sill / 1.6)); n2 = np.array([0.0, 0.006, 0]); B2 = arc(zz, 0 * zz + np.clip(sill / np.maximum(0.12, g(zz) - E[:, 1]), 0.02, 0.5), 0.005); out = E * np.array([0, 1, 1]) - np.array([0, 0.3, 0]); O = E + np.stack([0 * zz + 0.007, 0 * zz + 0.002, 0 * zz], 1)
-        s.grid('pit', np.stack([A0 + np.array([0.004, 0.001, 0]), O, B2], 1), np.stack([np.stack([zz, 0 * zz + i * 0.04], 1) for i in range(3)], 1), out, paint='frame', name='frame', k=0.8)
+        if glass: zz = z0 + (z1 - z0) * (0.5 - 0.5 * np.cos(np.linspace(0, math.pi, 30))); E = edge(zz); up = arc(zz, 0 * zz + 0.0, 0.004); hi = []
+        if glass: t0 = f(zz); A0 = S.at(zz, np.minimum(1, t0 + sill / 1.6)); n2 = np.array([0.0, 0.006, 0]); B2 = arc(zz, 0 * zz + np.clip(sill / np.maximum(0.12, g(zz) - E[:, 1]), 0.02, 0.5), 0.005); out = E * np.array([0, 1, 1]) - np.array([0, 0.3, 0]); O = E + np.stack([0 * zz + 0.007, 0 * zz + 0.002, 0 * zz], 1)
+        if glass: s.grid('pit', np.stack([A0 + np.array([0.004, 0.001, 0]), O, B2], 1), np.stack([np.stack([zz, 0 * zz + i * 0.04], 1) for i in range(3)], 1), out, paint='frame', name='frame', k=0.8)
         for q in arches:
             w = frame / 2; rows = np.stack([arc(np.full_like(b, q - w), b, 0.001), arc(np.full_like(b, q - w), b, 0.011), arc(np.full_like(b, q + w), b, 0.011), arc(np.full_like(b, q + w), b, 0.001)]); s.grid('pit', rows, np.stack([np.stack([b, 0 * b + i * 0.03], 1) for i in range(4)]), np.array([0, edge(np.array(q))[1] - 0.2, q]), paint='frame', name='frame', soft=40, k=0.8)
             rows = np.stack([arc(np.full_like(b, q - w), b, -0.012), arc(np.full_like(b, q + w), b, -0.012)]); s.grid('pit', rows, np.stack([np.stack([b, 0 * b + i * 0.03], 1) for i in range(2)]), np.array([0, edge(np.array(q))[1] - 0.2, q]), flip=True, paint='frame', name='frame', k=0.5)
@@ -284,8 +287,24 @@ class Kit:
             G = np.stack([E, np.stack([inn, E[:, 1] - 0.01, q], 1), np.stack([inn * 0.94, E[:, 1] * 0.45 + fl * 0.55, q], 1), np.stack([inn * 0.8, fl, q], 1), np.stack([0 * q, fl, q], 1)], 1); s.grid('pit', G, np.stack([np.broadcast_to(q[:, None], G.shape[:2]), np.broadcast_to(np.linspace(0, 1.6, 5), G.shape[:2])], -1), np.stack([0 * q, E[:, 1] + 0.3, q], 1), flip=True, paint='pit', name='tub', k=0.6)
         for i, c in enumerate(seats):
             x = c[2] if len(c) > 2 else 0.0; s.crew((x, c[1], c[0]), one=x == 0, hud=hud and i == 0, w=float(edge(np.array(c[0] - 0.75))[0]) - 0.07, sill=float(edge(np.array(c[0] - 0.6))[1]))
+    def airman(s, p, one=True, w=0.4, sill=0.0, mask=False, back=1.0, panel=True, turned=False):
+        """a man of the first half of the century at his eyes p: leather helmet and goggles, a jacket, a plain seat; the dials in front of him"""
+        x, y, z = p; o = dict(part='pit', one=one, k=0.9); w = min(w, 0.5); f = -1 if not turned else 1; Z = lambda d: z + d * -f
+        s.ball((x, y + 0.01, z), (0.112, 0.135, 0.13), seg=14, n=9, paint='leather', name='head', **o); s.ball((x, y - 0.03, Z(-0.03)), (0.083, 0.1, 0.11), seg=10, n=6, paint='face', name='head', **o)
+        for sx in (-1, 1): s.ball((x + sx * 0.04, y + 0.02, Z(-0.112)), (0.036, 0.03, 0.03), seg=8, n=5, paint='visor', name='head', **o)
+        s.box((x, y + 0.02, Z(-0.108)), (0.17, 0.02, 0.03), paint='leather', name='head', r=(0, 0, 0), b=0.006, **o)
+        if mask: s.ball((x, y - 0.09, Z(-0.095)), (0.05, 0.055, 0.06), seg=8, n=5, paint='mask', name='head', **o)
+        else: s.ball((x, y - 0.145, z + 0.0), (0.1, 0.07, 0.1), seg=10, n=6, paint='scarf', name='head', **o)
+        s.ball((x, y - 0.33, z + 0.05), (0.22, 0.19, 0.15), seg=12, n=7, paint='jacket', name='torso', **o); s.ball((x, y - 0.56, z + 0.04), (0.18, 0.24, 0.15), seg=12, n=7, paint='jacket', name='torso', **o)
+        for sx in (1, -1):
+            X = lambda d: x + sx * d
+            s.tube([(X(0.19), y - 0.24, z + 0.05), (X(0.25), y - 0.43, z + 0.0), (X(0.2), y - 0.55, Z(-0.13))], 0.065, 7, paint='jacket', name='arm', r1=0.05, part='pit', one=one); s.tube([(X(0.2), y - 0.55, Z(-0.13)), (X(0.06), y - 0.58, Z(-0.33))], 0.05, 7, paint='jacket', name='arm', r1=0.036, part='pit', one=one); s.ball((X(0.05), y - 0.57, Z(-0.36)), (0.04, 0.045, 0.05), seg=6, n=4, paint='glove', name='arm', **o)
+        s.box((x, y - 0.52 + (back - 1) * 0.3, Z(0.25)), (0.44, 0.62 * back, 0.05), paint='seat', name='seat', b=0.02, **o)
+        if panel and not turned:
+            zz = z - 0.66; top = min(y - 0.17, sill + 0.1); s.box((x, top - 0.2, zz), (min(0.78, w * 2), 0.34, 0.05), paint='panel', name='panel', b=0.008, part='pit', one=one, k=1.2); s.box((x, top, zz - 0.05), (min(0.76, w * 2), 0.03, 0.22), paint='black', name='hood', b=0.01, **o); s.tube([(x, y - 0.95, z - 0.36), (x, y - 0.62, z - 0.37)], 0.016, 6, paint='black', name='hood', part='pit', one=one)
     def crew(s, p, one=True, hud=True, w=0.4, sill=0.0, q=1.0):
         """a pilot in his ejection seat at his eyes p; the instrument panel, its hood and the head-up display in front of him"""
+        if s.old: return s.airman(p, one, w, sill, **(s.old if isinstance(s.old, dict) else {}))
         x, y, z = p; o = dict(part='pit', one=one, k=0.9); oo = dict(part='pit', one=False, k=0.8); w = min(w, 0.5)
         h = dict(seg=12, n=8); s.ball((x, y + 0.02, z), (0.135, 0.15, 0.155), paint='helmet', name='head', **h, **o); s.ball((x, y - 0.005, z - 0.012), (0.139, 0.115, 0.156), paint='visor', name='head', a=(52, 112), b=(205, 335), seg=8, n=4, part='pit', one=one, k=0.9)
         s.ball((x, y - 0.095, z - 0.1), (0.06, 0.07, 0.075), seg=8, n=6, paint='mask', name='head', **o); s.tube([(x + 0.02, y - 0.13, z - 0.14), (x + 0.07, y - 0.24, z - 0.17), (x + 0.1, y - 0.36, z - 0.12)], 0.018, 6, paint='mask', name='head', part='pit', one=one)

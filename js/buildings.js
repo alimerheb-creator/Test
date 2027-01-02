@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { BUILDINGS, MAP } from './config.js';
 import { mulberry32, rand } from './util.js';
-import { worldUVMaterial, houseMaterial } from './textures.js';
-import { noiseTexture } from './world.js';
+import { worldUVMaterial, houseMaterial, trimMaterial } from './textures.js';
+import { Rooms, furnish } from './rooms.js';
 
 const P = 2.5;      // panel width
 const H = 3.2;      // storey height
@@ -15,10 +15,10 @@ const PALETTE = [0xe0d4bd, 0xd6c3a0, 0xcab58e, 0xe6ddd0, 0xb9b3a6, 0xd9b99a, 0xc
 const PLASTER = 0, BRICK = 1, PANELS = 2, PLAIN = 3, TILES = 5, ROOF = 7, BARE = 8;
 const PITCH = 0.52;  // a tiled roof rises this much a metre
 const ROOMS = [0xd8d0bd, 0xa7bdac, 0x9cb1c0, 0xd6c294, 0xc8a697, 0xccccc6], FLOORS = [0xd8d0c2, 0xc4866a, 0x9aa99c, 0xb9a27e];
-const DOORS = [0x5a3d29, 0x41604f, 0x3d5468, 0x7a2f28, 0x8a8272], CLOTH = [0x9c3a30, 0x3d6a55, 0xb08a42, 0x4a6484, 0xb9ae98];
-// how near a house has to be for its small things to be drawn, outside and in
-const NEAR = { fine: 70, room: 26 };
-const NONE = { x: 0, base: -1e4, at: 0, kind: PLAIN, room: 0xffffff, low: 0 };
+const CLOTH = [0x9c3a30, 0x3d6a55, 0xb08a42, 0x4a6484, 0xb9ae98];
+// how near a house has to be for its small things to be drawn
+const NEAR = 70;
+const NONE = { x: 0, base: -1e4, at: 0, kind: PLAIN, room: 0xffffff, low: 0, lamp: [0, 0, 0, 0] };
 
 export const ownSeed = (x, z) => ((Math.round(x * 10) * 73856093) ^ (Math.round(z * 10) * 19349663)) >>> 0;
 
@@ -28,9 +28,9 @@ export class Buildings {
     this.world = game.world;
     this.pieces = [];
     // the pieces by the mesh that draws them: walls and floors, trim (frames, cornices, balconies), glass, metal, tiled
-    // roofs, the walls under them (gable); small things drawn only near you: on the outside (fine) and in the rooms
-    // (room); and what is never drawn, only bumped into (none)
-    this.layers = { main: [], trim: [], glass: [], metal: [], roof: [], gable: [], fine: [], room: [], none: [] };
+    // roofs, the walls under them (gable); small things drawn only near you (fine); and what is never drawn here, only
+    // bumped into (none: the furniture, see rooms.js)
+    this.layers = { main: [], trim: [], glass: [], metal: [], roof: [], gable: [], fine: [], none: [] };
     this.meshes = {};
     this.panels = [];
     this.list = [];
@@ -38,6 +38,7 @@ export class Buildings {
     this.far = {};       // the small things' places and colours, all of them
     this.nearAt = null;  // where the camera was when the ones to draw were picked
     this._st = NONE;
+    this.rooms = new Rooms(this);
     this.crumbleCd = 0;
     this._tmp = [];
     this._m = new THREE.Matrix4();
@@ -117,11 +118,12 @@ export class Buildings {
     const paint = style === BRICK ? [0xe4d6cb, 0xc9bbb0, 0xf2dfd0][pick % 3] : style === PANELS ? [0xbdb9b0, 0xb3b5b3, 0xc6bda9][pick % 3] : PALETTE[look === undefined ? pick : [0, 2, 5, 6, 3][look]];
     const color = style === BRICK ? 0xa06a54 : paint;
     const pitched = floors === 1 && look === undefined && tiled && MAP.roofs !== 'flat';
-    const room = any(ROOMS), low = s() < 0.65 ? 1 : 0, floorOf = { ...NONE, kind: s() < 0.7 ? TILES : BARE, room: any(FLOORS) }, roofOf = { ...NONE, kind: ROOF };
+    const room = any(ROOMS), low = s() < 0.65 ? 1 : 0, lamp = s() < 0.86 ? [x0, z0, (w / Math.round(nx / 2)) * (s() < 0.35 ? -1 : 1), d / Math.round(nz / 2)] : [x0, z0, 0, 1];
+    const floorOf = { ...NONE, kind: s() < 0.85 ? TILES : BARE, room: any(FLOORS), low: Math.floor(s() * 4) + (s() < 0.4 ? 4 : 0), lamp }, roofOf = { ...NONE, kind: ROOF, low: floorOf.low, lamp };
     const slabColor = 0xa8a397;
     const bld = {
       cx, cz, x0, z0, x1, z1, base, floors, color, nx, nz, style, pitched,
-      near: { fine: [this.layers.fine.length, 0], room: [this.layers.room.length, 0] },
+      near: [this.layers.fine.length, 0],
       panels: [], walls: {}, groundWalls: [], rubble: [], collapsed: false, collapsing: false, lastAttacker: null,
     };
     this.list.push(bld);
@@ -174,7 +176,7 @@ export class Buildings {
             axis = 'z'; a0 = Math.max(z0 + i * P, z0 + TH); a1 = Math.min(z0 + (i + 1) * P, z1 - TH); c0 = side === 2 ? x0 : x1 - TH;
           }
           const inward = side % 2 ? -1 : 1;
-          this._st = { x: parapet ? 0 : side < 2 ? inward * 2 : inward, base, at: side < 2 ? x0 : z0, kind: style, room, low };
+          this._st = { x: parapet ? 0 : side < 2 ? inward * 2 : inward, base, at: side < 2 ? x0 : z0, kind: style, room, low: low + (kind === 'window' ? 2 : 0), lamp };
           if (parapet && pitched) this._gable(bld, panel, side, i, paint);
           else this._wallPieces(panel, axis, a0, a1, c0, c0 + TH, y, parapet ? 0.9 : H, kind, paint);
           faces.push({ panel, side, axis, a0, a1, c0, y, f, i, n, kind });
@@ -216,9 +218,10 @@ export class Buildings {
     }
 
     this._st = NONE;
+    if (!this.game.building) furnish(this, bld, faces, { seed: ownSeed(cx, cz) ^ 0x51ab77e3, stairs: hasStairs, lamp });
     if (pitched) this._tileRoof(bld, roof, s);
     this._dress(bld, faces, roof);
-    for (const k of ['fine', 'room']) bld.near[k][1] = this.layers[k].length;
+    bld.near[1] = this.layers.fine.length;
 
     // Rubble (hidden until the building collapses)
     this._st = { ...NONE, kind: style, base: base - 1.5 };
@@ -327,7 +330,7 @@ export class Buildings {
     const band = stone ? 0xb8ad9c : c.copy(wall).multiplyScalar(0.84).getHex();
     const plinth = stone ? 0x7f796f : c.copy(wall).multiplyScalar(0.6).lerp(new THREE.Color(0x76726a), 0.45).getHex();
     const frame = any([0xe6e2d8, 0x6b4a32, 0x44503f, 0x34404c, 0xd4ccbb]), shutter = any([0x4f6e4b, 0x405f7c, 0x7c4c33, 0x8d7c58, 0x5c6a70]);
-    const iron = 0x2e2f30, tin = 0x9a9c97, door = any(DOORS), cloth = any(CLOTH), curtain = any([0xcfc6b4, 0x8d5a4c, 0x6f8391, 0x9b9460]);
+    const iron = 0x2e2f30, tin = 0x9a9c97, cloth = any(CLOTH);
     const panels = style === PANELS, quoins = full && !panels && r() < 0.45, shutters = full && !panels && r() < 0.5, balconies = full && floors >= 2 && r() < (panels ? 0.85 : 0.6);
     const pipe = full && !quoins && r() < 0.6 ? (r() < 0.5 ? 0 : 1) : -1, cooled = floors > 1 || panels ? 0.22 : 0.1;
     for (const F of faces) {
@@ -374,13 +377,6 @@ export class Buildings {
             box(m + gw - 0.06, m + gw, -0.21, -0.1, y + 1.06, y + 2.24, frame, 'fine');
           }
         }
-        // indoors: curtains drawn back, a radiator under the sill
-        if (r() < 0.6) {
-          box(m - gw - 0.3, m - gw + 0.12, -TH - 0.12, -TH - 0.03, y + 0.75, y + 2.45, curtain, 'room');
-          box(m + gw - 0.12, m + gw + 0.3, -TH - 0.12, -TH - 0.03, y + 0.75, y + 2.45, curtain, 'room');
-          box(m - gw - 0.42, m + gw + 0.42, -TH - 0.1, -TH - 0.06, y + 2.45, y + 2.49, 0x6b4a32, 'room');
-        }
-        if (full && r() < 0.45) for (let k = 0; k < 7; k++) box(m - 0.42 + k * 0.12, m - 0.33 + k * 0.12, -TH - 0.13, -TH - 0.03, y + 0.18, y + 0.8, 0xcfcabd, 'room');
         // shutters folded back against the wall, each of three boards
         if (shutters && i > 0 && i < n - 1 && r() < 0.75) {
           for (const q of [m - gw - 0.54, m + gw + 0.12]) {
@@ -423,11 +419,6 @@ export class Buildings {
         box(m + gw - 0.02, m + gw + 0.12, -0.02, 0.07, y, y + 2.42, trim);
         box(e0, m - gw - 0.12, -0.02, 0.06, y, y + 0.55, plinth);
         box(m + gw + 0.12, e1, -0.02, 0.06, y, y + 0.55, plinth);
-        // the door stands open against the wall indoors: its leaf, two sunk panels, a handle
-        const q = r() < 0.5 ? m - gw - 1.15 : m + gw - 0.02, hinge = q < m;
-        box(q, q + 1.17, -TH - 0.07, -TH - 0.02, y + 0.02, y + 2.36, door, 'room');
-        for (const [h0, h1] of [[0.2, 1.0], [1.2, 2.2]]) box(q + 0.16, q + 1.01, -TH - 0.085, -TH - 0.065, y + h0, y + h1, c.setHex(door).multiplyScalar(0.72).getHex(), 'room');
-        box(hinge ? q + 0.05 : q + 1.0, hinge ? q + 0.17 : q + 1.12, -TH - 0.13, -TH - 0.07, y + 1.06, y + 1.09, 0xb9a878, 'room');
         // over it an awning of striped cloth, or a little roof
         const k = r();
         if (k < 0.4) {
@@ -438,21 +429,6 @@ export class Buildings {
         // a lamp by the door
         box(m + gw + 0.24, m + gw + 0.36, 0, 0.14, y + 1.95, y + 2.2, 0xe9dcb4, 'fine');
       } else if (some) {
-        // a bare wall has something on its inside: a picture, a shelf, a cupboard
-        const k = r();
-        if (k < 0.35) {
-          const u = m + (r() - 0.5) * 0.8, h = y + 1.45, a = 0.3 + r() * 0.25;
-          box(u - a, u + a, -TH - 0.05, -TH - 0.01, h, h + 0.62, 0x4b3728, 'room');
-          box(u - a + 0.05, u + a - 0.05, -TH - 0.06, -TH - 0.045, h + 0.05, h + 0.57, any([0x7d8f7a, 0x9b7a55, 0x5f7488, 0xb7a98c]), 'room');
-        } else if (k < 0.6) {
-          for (const h of [1.35, 1.75]) {
-            box(m - 0.6, m + 0.6, -TH - 0.24, -TH, y + h, y + h + 0.03, 0x7a5a3c, 'room');
-            for (let q = 0; q < 5; q++) if (r() < 0.75) { const u = m - 0.52 + q * 0.22, b = 0.1 + r() * 0.16; box(u, u + 0.06 + r() * 0.12, -TH - 0.19, -TH - 0.04, y + h + 0.03, y + h + 0.03 + b, any([0x8a4136, 0x46627a, 0xc9bfa6, 0x5d6b4a, 0xa87f45]), 'room'); }
-          }
-        } else if (k < 0.7) {
-          box(m - 0.45, m + 0.45, -TH - 0.2, -TH, y + 0.85, y + 1.55, 0x8c8f8a, 'room');
-          box(m - 0.02, m + 0.02, -TH - 0.21, -TH - 0.195, y + 0.9, y + 1.5, 0x5e605c, 'room');
-        }
         // a cable box and its cable on some outsides
         if (full && f === 0 && r() < 0.25) {
           const u = m + (r() - 0.5) * 1.2;
@@ -481,20 +457,6 @@ export class Buildings {
       }
     }
     if (!some) return;
-    // a lamp on its wire from some ceilings, a rug on some floors
-    for (const p of bld.panels) {
-      if (p.type !== 'slab') continue;
-      if (r() < 0.22) {
-        const y = p.cy - SLAB;
-        this._deco(p.cx - 0.008, y - 0.55, p.cz - 0.008, p.cx + 0.008, y, p.cz + 0.008, iron, p, 'room');
-        this._deco(p.cx - 0.16, y - 0.68, p.cz - 0.16, p.cx + 0.16, y - 0.55, p.cz + 0.16, any([0xe6dcc0, 0x3f5648, 0x7a3a30]), p, 'room', 0.6);
-      }
-      if (p.floor < floors && r() < 0.25) {
-        const w = 0.6 + r() * 0.3, d = 0.9 + r() * 0.2, rot = (r() - 0.5) * 0.3, y = p.cy, col = any([0x7c3b34, 0x3e5266, 0x6b6244, 0x5a4636]);
-        this._deco(p.cx - w, y, p.cz - d, p.cx + w, y + 0.012, p.cz + d, col, p, 'room', rot);
-        this._deco(p.cx - w + 0.12, y + 0.004, p.cz - d + 0.12, p.cx + w - 0.12, y + 0.016, p.cz + d - 0.12, c.setHex(col).lerp(new THREE.Color(0xd8c8a4), 0.35).getHex(), p, 'room', rot);
-      }
-    }
     if (pitched) return;
     // the flat roof: air conditioners, vents, a water tank, an aerial
     const top = bld.base + floors * H;
@@ -519,9 +481,9 @@ export class Buildings {
   }
 
   _buildMesh() {
-    const T = this.world.tex, level = this.detail, wall = { map: T.plaster, normalMap: T.plasterN, normalScale: 1, scale: 0.33 };
+    const T = this.world.tex, level = this.detail;
     const mats = this.mats || (this.mats = {
-      main: houseMaterial(T, level ? noiseTexture() : null, level), trim: worldUVMaterial(wall),
+      main: houseMaterial(T, level), trim: level ? trimMaterial(T, level) : worldUVMaterial({ map: T.plaster, normalMap: T.plasterN, normalScale: 1, scale: 0.5 }),
       // the glass reflects the sky and lets you see who is in the room
       glass: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.05, metalness: 0.9, transparent: true, opacity: 0.5, depthWrite: false }),
       metal: new THREE.MeshStandardMaterial({ map: T.metal, color: 0xffffff, roughness: 0.6, metalness: 0.35 }),
@@ -554,14 +516,15 @@ export class Buildings {
       if (!L.length) continue;
       const own = k === 'main' || k === 'gable', mesh = add(k, mats[k] || mats.main, k === 'gable' ? wedge() : own ? cube.clone() : cube, L);
       if (own) {
-        const st = new Float32Array(L.length * 4), room = new Float32Array(L.length * 4);
+        const st = new Float32Array(L.length * 4), room = new Float32Array(L.length * 4), lamp = new Float32Array(L.length * 4);
         for (const p of L) {
           const S = p.st, i = p.li * 4;
           st[i] = S.x; st[i + 1] = S.base; st[i + 2] = S.at; st[i + 3] = S.kind;
-          col.set(S.room); room[i] = col.r; room[i + 1] = col.g; room[i + 2] = col.b; room[i + 3] = S.low;
+          col.set(S.room); room[i] = col.r; room[i + 1] = col.g; room[i + 2] = col.b; room[i + 3] = S.low; lamp.set(S.lamp, i);
         }
         mesh.geometry.setAttribute('aSt', new THREE.InstancedBufferAttribute(st, 4));
         mesh.geometry.setAttribute('aRoom', new THREE.InstancedBufferAttribute(room, 4));
+        mesh.geometry.setAttribute('aLamp', new THREE.InstancedBufferAttribute(lamp, 4));
       }
       for (const piece of L) {
         this._show(piece, piece.visible);
@@ -571,9 +534,9 @@ export class Buildings {
       mesh.castShadow = k === 'main' || k === 'roof' || k === 'metal' || (k === 'trim' && level > 1);
     }
     // the small things share one mesh, and only those near you are in it (see sync)
-    const small = [...this.layers.fine, ...this.layers.room];
-    for (const k of ['fine', 'room']) {
-      const L = this.layers[k], far = this.far[k] = { m: new Float32Array(L.length * 16), c: new Float32Array(L.length * 3) };
+    const small = this.layers.fine;
+    {
+      const L = small, far = this.far.fine = { m: new Float32Array(L.length * 16), c: new Float32Array(L.length * 3) };
       for (const p of L) { this._show(p, p.visible); col.set(p.color).toArray(far.c, p.li * 3); }
     }
     if (small.length) add('fine', mats.trim, cube, small);
@@ -634,11 +597,14 @@ export class Buildings {
       if (piece.box) this.world.disableBox(piece.box);
     }
     const b = p.building;
+    // the furniture that stood at it or on it
+    if (p.holds) for (const q of p.holds) this.destroyPanel(q, false, true);
+    this.rooms.changed(b);
     const fx = this.game.effects;
     if (!quiet && fx) {
-      const col = p.type === 'wall' ? b.color : 0xa8a397;
+      const col = p.type === 'wall' ? b.color : p.type === 'furn' ? 0x7d6248 : 0xa8a397;
       fx.debris(p.cx, p.cy, p.cz, col, p.type === 'wall' ? 7 : 5, 0.45);
-      fx.dust(p.cx, p.cy, p.cz, 2.2, 10, 0xb9ad98);
+      fx.dust(p.cx, p.cy, p.cz, p.type === 'furn' ? 1 : 2.2, p.type === 'furn' ? 4 : 10, 0xb9ad98);
       if (this.crumbleCd <= 0) {
         this.game.audio.crumble(p.cx, p.cy, p.cz, false);
         this.crumbleCd = 0.12;
@@ -738,22 +704,20 @@ export class Buildings {
       const m = this.meshes[k];
       if (m.userData.dirty) { m.userData.dirty = false; m.instanceMatrix.needsUpdate = true; }
     }
-    const mesh = this.meshes.fine, cam = this.game.camera;
+    const mesh = this.meshes.fine, cam = this.game.camera, at = cam && cam.position, was = this.nearAt;
+    this.rooms.sync(at);
     if (!mesh) return;
-    const at = cam && cam.position, was = this.nearAt;
     if (was && (!at || at.distanceToSquared(was) < 36)) return;
     this.nearAt = at ? (this._at ||= new THREE.Vector3()).copy(at) : this._p;
     let n = 0;
     for (const b of this.list) {
       const d = at ? Math.hypot(Math.max(Math.abs(at.x - b.cx) - (b.x1 - b.x0) / 2, 0), at.y - b.base, Math.max(Math.abs(at.z - b.cz) - (b.z1 - b.z0) / 2, 0)) : 0;
       if (b.collapsed) continue;
-      for (const k of ['fine', 'room']) {
-        const [i0, i1] = b.near[k], far = this.far[k];
-        if (i1 === i0 || d > NEAR[k]) continue;
-        mesh.instanceMatrix.array.set(far.m.subarray(i0 * 16, i1 * 16), n * 16);
-        mesh.instanceColor.array.set(far.c.subarray(i0 * 3, i1 * 3), n * 3);
-        n += i1 - i0;
-      }
+      const [i0, i1] = b.near, far = this.far.fine;
+      if (i1 === i0 || d > NEAR) continue;
+      mesh.instanceMatrix.array.set(far.m.subarray(i0 * 16, i1 * 16), n * 16);
+      mesh.instanceColor.array.set(far.c.subarray(i0 * 3, i1 * 3), n * 3);
+      n += i1 - i0;
     }
     mesh.count = n;
     mesh.visible = n > 0;
@@ -772,6 +736,7 @@ export class Buildings {
       }
     }
     for (const b of this.list) {
+      this.rooms.changed(b);
       b.collapsed = false;
       b.collapsing = false;
       b.lastAttacker = null;

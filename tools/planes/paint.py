@@ -34,11 +34,12 @@ def panels(uv, size, seed, px):
 
 # what things are made of: colour, roughness, metal
 STUFF = dict(metal=(0x8d8f92, 0.38, 0.85), dark=(0x2a2c2e, 0.6, 0.1), black=(0x0d0e0f, 0.75, 0.0), white=(0xd9dbda, 0.5, 0.0), frame=(None, 0.5, 0.1), pit=(0x4d5a60, 0.8, 0.0), panel=(0x1b1d1f, 0.6, 0.1), helmet=(0xc9ccca, 0.35, 0.0), visor=(0x0b0d10, 0.08, 0.3), mask=(0x22241f, 0.8, 0.0), suit=(0x565c40, 0.95, 0.0),
-    vest=(0x3b3d2c, 0.95, 0.0), glove=(0x2e3026, 0.9, 0.0), seat=(0x23262a, 0.8, 0.0), yellow=(0xd1a51c, 0.6, 0.0), burnt=(0x5f5650, 0.45, 0.75), inside=(0x2e2622, 0.8, 0.4), fan=(0x17181a, 0.5, 0.6), duct=(0xb4b8b8, 0.55, 0.0), rubber=(0x1a1a1a, 0.95, 0.0), edge=(None, 0.6, 0.1), fins=(0x3a3b3c, 0.5, 0.6), pane=(0x131c22, 0.06, 0.45), cabin=(0x6a7466, 0.8, 0.0), bay=(0xc9ccc8, 0.6, 0.0), canopy=(0x1d2a31, 0.08, 0.5), lens=(0x1a2a33, 0.05, 0.6), red=(0x9c2018, 0.55, 0.0), green=(0x2f6b3c, 0.5, 0.0), steel=(0x6b6e72, 0.35, 0.9), prop=(0x17181a, 0.55, 0.1), glow=(0x9fb35a, 0.5, 0.0))
+    vest=(0x3b3d2c, 0.95, 0.0), glove=(0x2e3026, 0.9, 0.0), seat=(0x23262a, 0.8, 0.0), yellow=(0xd1a51c, 0.6, 0.0), burnt=(0x5f5650, 0.45, 0.75), inside=(0x2e2622, 0.8, 0.4), fan=(0x17181a, 0.5, 0.6), duct=(0xb4b8b8, 0.55, 0.0), rubber=(0x1a1a1a, 0.95, 0.0), edge=(None, 0.6, 0.1), fins=(0x3a3b3c, 0.5, 0.6), pane=(0x131c22, 0.06, 0.45), cabin=(0x6a7466, 0.8, 0.0), bay=(0xc9ccc8, 0.6, 0.0), canopy=(0x1d2a31, 0.08, 0.5), lens=(0x1a2a33, 0.05, 0.6), red=(0x9c2018, 0.55, 0.0), green=(0x2f6b3c, 0.5, 0.0), steel=(0x6b6e72, 0.35, 0.9), prop=(0x17181a, 0.55, 0.1), glow=(0x9fb35a, 0.5, 0.0),
+    leather=(0x49301d, 0.7, 0.0), face=(0xa87c60, 0.75, 0.0), scarf=(0xcdc7b4, 0.95, 0.0), jacket=(0x4a3524, 0.8, 0.0), wood=(0x6b4020, 0.35, 0.0), strut=(0x8a6a42, 0.5, 0.0), wire=(0x2c2c2c, 0.45, 0.7), linen=(0xcfc3a2, 0.9, 0.0), brass=(0xa37f3c, 0.35, 0.9), alu=(0xb4b7ba, 0.34, 0.8))
 
 def paint(spec, G, names, ao, s):
     hit = G['id'] >= 0; n = hit.sum(); pos = G['pos'][hit].astype(float); nor = G['nor'][hit].astype(float); uv = G['uv'][hit].astype(float); ids = G['id'][hit]; ao = np.clip(ao[hit], 0, 1); P = spec['paint']; x, y, z = pos.T; px = 1 / s
-    base = np.ones((n, 3)) * 0.5; rough = np.full(n, 0.55); metal = np.full(n, 0.08); h = np.full(n, 0.5); kind = np.array([q[1] for q in names], dtype='U10')[ids]; name = np.array([q[0] for q in names])[ids]; one = np.array([q[3] for q in names])[ids]
+    base = np.ones((n, 3)) * 0.5; rough = np.full(n, 0.55); metal = np.full(n, P.get('metal', 0.08)); h = np.full(n, 0.5); kind = np.array([q[1] for q in names], dtype='U10')[ids]; name = np.array([q[0] for q in names])[ids]; one = np.array([q[3] for q in names])[ids]
     skin = np.isin(kind, ['skin', 'frame', 'edge', 'radome']); camo, ro = P['camo'](pos, nor); base[skin] = camo[skin]; rough[skin] = ro if np.isscalar(ro) else ro[skin]
     for k in np.unique(kind):
         if k in STUFF and STUFF[k][0] is not None: w = kind == k; base[w] = rgb(P.get('stuff', {}).get(k, STUFF[k][0])); rough[w] = STUFF[k][1]; metal[w] = STUFF[k][2]
@@ -119,4 +120,51 @@ def pixel(cols, bottom, size=0.28, seed=2, f=0.3, edge=-0.15, rough=0.55):
     """square patches, as on the newest Russian jets"""
     def c(p, n):
         q = np.floor(p / np.array([size, size * 1.0, size * 1.6])) * size; v = noise(q, f, seed, 2) + 0.16 * (noise(q, 1 / size * 0.97, seed + 3, 1) - 0.5); e = np.quantile(v, np.linspace(0, 1, len(cols) + 1)[1:-1]); i = np.searchsorted(e, v); k = (n[:, 1] > edge)[:, None]; return np.where(k, np.array([rgb(a) for a in cols])[i], rgb(bottom)), rough
+    return c
+
+# ---- markings painted on the skin. Each is a small picture in (u, v), -1..1 across it, v up (on a wing: forward): it gives
+# [(how much of a point it covers, its colour)...], one over another; e: how wide a soft edge is
+def over_(d, e): return np.clip(0.5 - d / e, 0, 1)
+def disc(u, v, r): return np.hypot(u, v) - r
+def star5(u, v, r, n=5, k=0.382, turn=0.0):
+    a = np.arctan2(u, v) + turn; s = 2 * np.pi / n; a = np.abs((a + s / 2) % s - s / 2); d = np.hypot(u, v); px, py = d * np.sin(a), d * np.cos(a); qx, qy = k * r * np.sin(s / 2), k * r * np.cos(s / 2); ex, ey = qx, qy - r; l = np.hypot(ex, ey); return ((px * -ey + (py - r) * ex) / l) * 1.0
+def bar(u, v, a, b): return np.maximum(np.abs(u) - a, np.abs(v) - b)
+def rings(*L): return lambda u, v, e: [(over_(disc(u, v, r), e), c) for r, c in L]
+def starbar(u, v, e, blue=0x1f2d4a, white=0xd9dad6):
+    w, r = 1.0, .5; return [(np.maximum(over_(bar(u, v, .98, .165), e), over_(disc(u, v, r), e)), blue), (over_(bar(u, v, .93, .115), e), white), (over_(disc(u, v, r * .96), e), blue), (over_(star5(u, v, r * .94), e), white)]
+def balken(u, v, e, black=0x141414, white=0xdadad4): return [(np.maximum(over_(bar(u, v, .96, .36), e), over_(bar(u, v, .36, .96), e)), white), (np.maximum(over_(bar(u, v, .96, .2), e), over_(bar(u, v, .2, .96), e)), black)]
+def balkenout(u, v, e, white=0xdadad4): a = np.maximum(over_(bar(u, v, .96, .36), e), over_(bar(u, v, .36, .96), e)); b = np.maximum(over_(bar(u, v, 1.1, .24), e), over_(bar(u, v, .24, 1.1), e)); return [(np.clip(a - b, 0, 1), white)]
+def pattee(u, v, e, black=0x161616, white=0xe2dfd2):
+    def c(g, k):
+        d = 9.0 * np.ones_like(u)
+        for a, b in ((u, v), (v, u)): w = .2 + .36 * np.clip(np.abs(a), 0, 1) ** 1.7; d = np.minimum(d, np.maximum(np.abs(a) - k, np.abs(b) - w - g))
+        return over_(d, e)
+    return [(c(.085, .98), white), (c(0, .9), black)]
+def star1(col, edge=None, edge2=None, r=.98): return lambda u, v, e: ([(over_(star5(u, v, r * (1.2 if edge2 else 1)), e), edge2)] if edge2 is not None else []) + ([(over_(star5(u, v, r), e), edge)] if edge is not None else []) + [(over_(star5(u, v, r * (.78 if edge is not None else 1)), e), col)]
+def stripes(*cols): return lambda u, v, e: [(over_(bar(u - (-1 + (2 * i + 1) / len(cols)), v, 1 / len(cols) + e, 1), e), c) for i, c in enumerate(cols)]
+def david(u, v, e, blue=0x2a4f9e, white=0xe6e6e0):
+    def tri(s, r): return np.maximum(np.maximum(-s * v - r, s * v * .5 + u * .866 - r), s * v * .5 - u * .866 - r)
+    a = [np.clip(over_(tri(s, .47), e) - over_(tri(s, .32), e), 0, 1) for s in (1, -1)]; return [(over_(disc(u, v, .98), e), white), (np.maximum(*a), blue)]
+def stars(base, col, at, r): return lambda u, v, e: base(u, v, e) + [(over_(star5(u - a, v - b, r), e), col) for a, b in at]
+def mark(view, at, r, f, names, lean=0.0, wide=1.0):
+    """a marking seen from 'side' (at: z, y), 'top' or 'bot' (x, z); r: half its height (or as far as it reaches); lean: how the skin's own line climbs"""
+    def g(pos, nor, name, kind, base, rough, metal):
+        x, y, z = pos.T; n = np.isin(name, names) & np.isin(kind, ['skin', 'edge', 'skin2']); q = {'side': np.abs(nor[:, 0]) > .25, 'top': nor[:, 1] > .2, 'bot': nor[:, 1] < -.2}[view]
+        a, b = (z - at[0], y - at[1]) if view == 'side' else (x - at[0], -(z - at[1])); c, s = np.cos(lean), np.sin(lean); u, v = (a * c + b * s) / r / wide, (b * c - a * s) / r; w = n & q & (np.abs(u) < 1.3) & (np.abs(v) < 1.3)
+        if not w.any(): return
+        e = .016 / r
+        for k, col in f(u[w], v[w], e): base[w] = base[w] * (1 - k[:, None]) + rgb(col) * k[:, None]; rough[w] = np.where(k > .5, .55, rough[w]); metal[w] = np.where(k > .5, .05, metal[w])
+    return g
+def where(names, test, col, rough1=.55, metal1=.05):
+    """every point of these pieces that test(x, y, z, nx, ny, nz) picks"""
+    def f(pos, nor, name, kind, base, rough, metal): w = np.isin(name, names) & np.isin(kind, ['skin', 'edge']) & test(*pos.T, *nor.T); base[w] = rgb(col); rough[w] = rough1; metal[w] = metal1
+    return f
+def lozenge(cols, size=.42, seed=5):
+    """the printed cloth of 1917: many-sided patches of a few dull colours"""
+    def c(p, n):
+        q = np.stack([p[:, 0] + np.where(np.abs(n[:, 1]) > .6, 0, p[:, 1] * .9), p[:, 2] * 1.15], 1) / size; i = np.floor(q).astype(int); best = np.full(len(p), 9.0); w = np.zeros(len(p), int)
+        for a in (-1, 0, 1):
+            for b in (-1, 0, 1):
+                j = i + np.array([a, b]); h = ((j[:, 0] * 73856093) ^ (j[:, 1] * 19349663) ^ seed) & 0x7fffffff; o = np.stack([(h % 97) / 97, (h // 97 % 89) / 89], 1) * .5 + .25; d = np.abs(q - j - o) @ np.array([[1, .5], [.35, 1]]); d = d.max(1) + .3 * d.min(1); k = d < best; best[k] = d[k]; w[k] = (h[k] // 7) % len(cols)
+        return np.array([rgb(a) for a in cols])[w], .8
     return c

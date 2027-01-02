@@ -96,7 +96,7 @@ export class Game extends Emitter {
     const step = () => new Promise((r) => setTimeout(r, 0));
     progress(0.1, 'Surveying terrain');
     await step();
-    await Promise.all([loadPhotos(['high', 'ultra'].includes(this.qualityName())), loadPaint(this.qualityName())]);
+    await Promise.all([loadPhotos(this.qualityName()), loadPaint(this.qualityName())]);
     this.paint = PAINT;
     gunQuality(this.qualityName());
     this.world = new World(this);

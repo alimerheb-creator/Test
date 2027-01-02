@@ -102,7 +102,9 @@ branch**, pick this branch and the **/ (root)** folder, and save. The game then 
   bleed faster for the side holding fewer flags.
 - **Houses** of three kinds: plaster over bricks (coming off in places), bare brick with stone round the windows, and
   concrete panels with coloured balconies. One-storey ones mostly have tiled roofs you can stand on, with chimneys and
-  gutters. The rooms are painted, with tiled floors, doors, curtains, pictures, shelves and lamps. Every quality setting
+  gutters. The rooms are furnished: shops with full shelves and
+  drinks fridges, diners with a bar and booths, waiting rooms, offices, homes with kitchens and bedrooms, and stores. The
+  furniture stops bullets, breaks in explosions and goes with the wall or floor it stands at; lamps light the rooms. Every quality setting
   has the same houses; the small things are drawn only when you are near.
 - **Destruction**: every building is made of wall, floor and stair panels with hit points. Rockets,
   40mm grenades, C-4 and tank shells blow holes in walls, upper floors lose their support, and when
@@ -1124,6 +1126,9 @@ them may be used in a game that is sold:
 
 - **Guns, reloading, and the guns inside the blasts and cannon**: the Free Firearm Sound Library by Ben Jaszczak and
   others (https://github.com/buddingmonkey/FreeFirearmsSFXLibrary), public domain (CC0 1.0).
+- **Furniture and wall photos**: sofas, chairs, tables, cupboards, kitchen things and other objects in the rooms, and the
+  photos of plaster, brick and floors, from Poly Haven (https://polyhaven.com), public domain (CC0 1.0). Changed for the
+  game: slimmed down, their colours and shade baked onto one picture. The shop goods and their brands are our own.
 - **Bangs, falling rock, thunder**: "25 CC0 bang / firework SFX", "75 CC0 breaking / falling / hit SFX" and "100 CC0 SFX
   #2" by rubberduck on OpenGameArt, from https://github.com/Robj1925/free-sfx-library, public domain (CC0 1.0).
 - **Steps, brass, metal hits, car engine, rain, wind, waterfall (in the jets' roar)**: the Oculus Audio Pack by Meta
