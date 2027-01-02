@@ -476,7 +476,9 @@ picking a card installs and switches it on for you and restarts on its map. Avia
   grey-blue, the Su-57's digital blue-grey (camouflage is drawn crisp on every aircraft); the Su-27 wears the
   Ukrainian Air Force's digital camouflage instead, squares of three blue-greys over a pale belly, with a blue "24"
   on the nose and no stars; the Flankers have their engines wide apart under a broad flat body, the long spine behind the
-  cockpit and the fins on booms outboard of the engines, the MiG-29 its fins canted out. The **F-35A, F-22A, Su-57 and B-2A
+  cockpit and the fins on booms outboard of the engines, the MiG-29 its fins canted out. Every one of them, and
+  the AH-1Z, Ka-52 and Mi-8AMTSH helicopters, is a real 3D model made for this game in Blender (`tools/planes`):
+  panel lines, rivets, wear, soot, moving flaps, doors and turrets, and a one-piece version far away. The **F-35A, F-22A, Su-57 and B-2A
   are stealthy**: enemy missiles lock on to them slower and only from closer. **Radar missiles** (AIM-120, R-77)
   reach about twice as far as heat seekers and fall for flares less often; **guided bombs** (JDAM, KAB) glide
   onto an enemy vehicle or installation near where they would have landed; the modern bombers carry **cruise
