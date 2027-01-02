@@ -1,11 +1,10 @@
 // Unarmed cars, and calling one in: a cargo plane flies over and drops it on a parachute next to where you stand
 // (SPECIAL OPTIONS on the main menu switches this off). They drive like cars: they steer with their front wheels,
-// slide on the handbrake, jump off crests and break down. The shapes are in carmodels.js.
+// slide on the handbrake, jump off crests and break down. The models are made in Blender (tools/planes/cars.py).
 import * as THREE from 'three';
 import { TEAMS, PLAY_HALF, VEHICLES } from './config.js';
 import { clamp, wrapAngle, rayAABB, rand, dirFromAngles, saveSettings } from './util.js';
-import { tankMaterial } from './vehicles.js';
-import { CAR_SHAPES, driverGeo, wheelGeo, planeGeo, chuteGeo } from './carmodels.js';
+import { modelFile, modelPaint, modelShape } from './realmodels.js';
 
 // soft: how much a bullet does to it (a tank: 1); grip and steer are at low speed
 export const CARS = {
@@ -18,39 +17,31 @@ export const CAR_ORDER = ['humvee', 'pickup', 'buggy', 'truck'];
 
 const G9 = 9.81, _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _m = new THREE.Matrix4(), _box = [];
 const TOUCH = { jump: 'BRAKE', crouch: 'CAMERA', fire: 'HORN', weapon1: null, weapon2: null, gadget: null, ads: null, prone: null, reload: null, grenade: null, sprint: null, melee: null };
-let PAINT = null, GLASS = null, BURNT = null;
-const GEO = {};
-
-function mats(game) {
-  if (PAINT) return;
-  PAINT = tankMaterial((game.world && game.world.tex && game.world.tex.grime) || null);
-  PAINT.side = THREE.DoubleSide; PAINT.roughness = 0.62; PAINT.metalness = 0.2;
-  GLASS = new THREE.MeshStandardMaterial({ color: 0x141c20, roughness: 0.07, metalness: 0.35, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
-  BURNT = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x2a2826, roughness: 1, metalness: 0.1, side: THREE.DoubleSide });
-}
-
-// Mud thrown up over the sills and wheel arches, baked into the paint
-const MUD = new THREE.Color(0x5b4b38), _c = new THREE.Color();
-function dirty(geo) {
-  const P = geo.attributes.position, C = geo.attributes.color;
-  for (let i = 0; i < P.count; i++) {
-    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), n = Math.sin(x * 5.1 + z * 2.7) * 0.5 + Math.sin(z * 6.3 - x * 3.2) * 0.5;
-    _c.setRGB(C.getX(i), C.getY(i), C.getZ(i)).lerp(MUD, clamp((1.05 - y) / 0.8, 0, 1) * (0.46 + 0.22 * n));
-    C.setXYZ(i, _c.r, _c.g, _c.b);
-  }
-  return geo;
-}
-function shapes(kind, team, fine) {
-  const key = kind + team + (fine ? 'f' : '');
-  if (GEO[key]) return GEO[key];
-  const S = CAR_SHAPES[kind](CARS[kind].paint[team]);
-  return (GEO[key] = { ...S, body: dirty(S.body.done()), glass: S.glass.pos.length ? S.glass.done() : null, wheel: wheelGeo(S.r, S.w, S.rim, S.lugs, fine), wheelFar: fine ? wheelGeo(S.r, S.w, S.rim, S.lugs, false) : null, driver: driverGeo(TEAMS[team], S.seat) });
-}
+// where its wheels stand (and how big they are), the driver's eyes, half its width and length, how high it is
+const SIZE = {
+  humvee: { wheels: [[-0.94, 0.47, -1.63], [0.94, 0.47, -1.63], [-0.94, 0.47, 1.67], [0.94, 0.47, 1.67]], r: 0.47, head: [-0.62, 1.6, 0], half: [1.12, 2.35], top: 1.86 },
+  pickup: { wheels: [[-0.77, 0.39, -1.62], [0.77, 0.39, -1.62], [-0.77, 0.39, 1.42], [0.77, 0.39, 1.42]], r: 0.4, head: [-0.42, 1.44, -0.12], half: [0.94, 2.5], top: 1.75 },
+  buggy: { wheels: [[-0.96, 0.42, -1.3], [0.96, 0.42, -1.3], [-0.96, 0.42, 1.25], [0.96, 0.42, 1.25]], r: 0.43, head: [-0.34, 1.34, 0.1], half: [1.08, 1.95], top: 1.86 },
+  truck: { wheels: [[-0.96, 0.52, -2.35], [0.96, 0.52, -2.35], [-0.92, 0.52, 1.35], [0.92, 0.52, 1.35], [-0.92, 0.52, 2.55], [0.92, 0.52, 2.55]], r: 0.52, head: [-0.5, 2.0, -0.62], half: [1.2, 3.55], top: 2.8 },
+};
+const EMPTY = new THREE.BufferGeometry();
+let GLASS = null;
+// the body near and far off, its wheel (drawn once, 5 m up in the file), its glass and the soldier at the wheel
+const rest = (n) => n !== 'rotor' && n !== 'pit' && n !== 'glass', CUTS = {
+  body: [(n, far) => !far && rest(n)], far: [(n, far) => far && rest(n)], wheel: [(n, far) => !far && n === 'rotor', [0, 5, 0]], wheelFar: [(n, far) => far && n === 'rotor', [0, 5, 0]],
+  glass: [(n, far) => !far && n === 'glass'], man: [(n, far) => !far && n === 'pit'],
+};
+const low = (game) => game.qualityName() === 'low';
+const dress = (game, kind, team) => modelFile(kind + (team ? 1 : '')).then((D) => {
+  if (!D) return null;
+  GLASS ||= new THREE.MeshStandardMaterial({ color: 0x141c20, roughness: 0.07, metalness: 0.35, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
+  const id = kind + team, L = low(game);
+  return { ...modelShape(D, CUTS), paint: modelPaint(id, D, L), burnt: modelPaint(id + 'burnt', D, L, { color: 0x3a3530, roughnessMap: null, metalnessMap: null, roughness: 1, metalness: 0.1 }) };
+});
 
 export class Car {
   constructor(game, team, kind) {
-    mats(game);
-    const D = CARS[kind], S = shapes(kind, team, game.qualityName() !== 'low');
+    const D = CARS[kind], S = SIZE[kind];
     this.game = game; this.team = team; this.kind = kind; this.def = D; this.S = S;
     this.slot = 99;             // (the engine never spawns it)
     this.soft = D.soft;         // soldiers shoot at whoever drives it
@@ -69,14 +60,18 @@ export class Car {
     this.inside = false;
     this.sag = S.wheels.map(() => 0);
     this.hull = new THREE.Group(); this.hull.rotation.order = 'YXZ';
-    this.body = new THREE.Mesh(S.body, PAINT);
-    this.glass = S.glass ? new THREE.Mesh(S.glass, GLASS) : null;
-    this.man = new THREE.Mesh(S.driver, PAINT); this.man.visible = false;
-    this.wheels = new THREE.InstancedMesh(S.wheel, PAINT, S.wheels.length);
+    this.M = null;              // (its model, once it's loaded)
+    this.body = new THREE.Mesh(EMPTY); this.glass = new THREE.Mesh(EMPTY); this.man = new THREE.Mesh(EMPTY);
+    this.wheels = new THREE.InstancedMesh(EMPTY, undefined, S.wheels.length);
     this.wheels.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.wheels.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.6, 0), 4.5);
     for (const m of [this.body, this.wheels, this.man]) { m.castShadow = m.receiveShadow = true; }
-    this.hull.add(this.body, this.wheels, this.man); if (this.glass) this.hull.add(this.glass);
+    for (const m of [this.body, this.wheels, this.man, this.glass]) { m.visible = false; this.hull.add(m); }
+    dress(game, kind, team).then((M) => {
+      if (!M) return;
+      this.M = M; this.glass.geometry = M.glass || EMPTY; this.glass.material = GLASS; this.man.geometry = M.man; this.man.material = M.paint;
+      this.body.material = this.wheels.material = this.burst ? M.burnt : M.paint; this.body.visible = this.wheels.visible = true; this._near(0);
+    });
     this._wheels();
     game.scene.add(this.hull);
   }
@@ -144,8 +139,8 @@ export class Car {
     this.alive = false; this.health = 0; this.respawnT = 28;
     g.effects.explosion(p.x, p.y + 1, p.z, 1.3); g.audio.explosion(p.x, p.y, p.z, 1.2);
     g.effects.fireAt(p.x, p.y + 0.8, p.z, 0.5, this.respawnT - 3, this, true);
-    this.body.material = this.wheels.material = BURNT; if (this.glass) this.glass.visible = false; this.man.visible = false;
-    this.burst = 0.16; this.vel.y = 3.4; this.air = true; this.kick = rand(-0.5, 0.5);
+    if (this.M) this.body.material = this.wheels.material = this.M.burnt;
+    this.man.visible = false; this.burst = 0.16; this.vel.y = 3.4; this.air = true; this.kick = rand(-0.5, 0.5);
     const d = this.driver;
     if (d) {
       this.driver = null; d.vehicle = null; d.pos.copy(p);
@@ -378,15 +373,22 @@ export class Car {
     this.wheels.instanceMatrix.needsUpdate = true;
   }
 
+  // far off (d2: the distance, squared) a simpler body and wheels, its windows painted on; no glass in front of your own eyes
+  _near(d2) {
+    const M = this.M; if (!M) return;
+    const f = d2 > (low(this.game) ? 28 : 55) ** 2;
+    this.body.geometry = f ? M.far : M.body; this.wheels.geometry = f ? M.wheelFar : M.wheel;
+    this.glass.visible = !f && !this.burst && !(this.inside && this.driver);
+  }
+
   _sync() {
     this.hull.position.copy(this.pos); if (this.burst) this.hull.position.y -= this.burst;
     this.hull.rotation.set(this.pitch, this.yaw, this.roll);
-    const cam = this.game.camera, d2 = cam ? cam.position.distanceToSquared(this.pos) : 0, S = this.S;
-    if (S.wheelFar) this.wheels.geometry = d2 > 45 * 45 ? S.wheelFar : S.wheel;
+    const cam = this.game.camera, d2 = cam ? cam.position.distanceToSquared(this.pos) : 0;
+    this._near(d2);
     if (d2 > 260 * 260 && !this.driver) return;
     this.body.rotation.set(this.nod, 0, this.lean);
-    if (this.glass) this.glass.rotation.copy(this.body.rotation);
-    this.man.rotation.copy(this.body.rotation);
+    this.glass.rotation.copy(this.body.rotation); this.man.rotation.copy(this.body.rotation);
     this._wheels();
   }
 }
@@ -442,7 +444,7 @@ export class CarDrop {
     if (no) { this.game.hud.toast(no); this.game.audio.empty(); return; }
     this.menu(true);
   }
-  menu(on) { this.open = on; this.el.hidden = !on; if (on) { this.closeAt = this.game.time + 8; this.game.audio.click(); } }
+  menu(on) { this.open = on; this.el.hidden = !on; if (on) { if (!this.plane) this._plane(); modelFile('chute'); this.closeAt = this.game.time + 8; this.game.audio.click(); } }
 
   // open, level ground with nothing over it near (x, z), ahead of you first
   _spot(P) {
@@ -470,6 +472,7 @@ export class CarDrop {
     // (no more than three: the oldest one standing empty goes)
     while (this.list.length >= MAX_CARS) { const old = this.list.find((c) => !c.driver); if (!old) break; this.drop(old); }
     if (!this.plane) this._plane();
+    dress(g, kind, P.team);     // (here by the time it's let go)
     const dir = new THREE.Vector3(-Math.sin(P.yaw + rand(-0.25, 0.25)), 0, 0); dir.z = -Math.sqrt(1 - dir.x * dir.x) * Math.sign(Math.cos(P.yaw) || 1);
     const pl = this.plane; pl.at = at; pl.dir = dir; pl.t = -430; pl.kind = kind; pl.team = P.team; pl.owner = P; pl.done = false; pl.alt = at.y + 88;
     pl.mesh.visible = true; pl.mesh.rotation.y = Math.atan2(-dir.x, -dir.z);
@@ -479,18 +482,21 @@ export class CarDrop {
   }
 
   _plane() {
-    mats(this.game);
-    const P = planeGeo(), mesh = new THREE.Group(), body = new THREE.Mesh(P.body, PAINT), blades = new THREE.InstancedMesh(P.blades, PAINT, 4);
+    const mesh = new THREE.Group(), body = new THREE.Mesh(EMPTY), blades = new THREE.InstancedMesh(EMPTY, undefined, 4), pl = this.plane = { mesh, body, blades, M: null, spin: 0 };
     blades.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 2, -6), 14);
-    body.castShadow = true; mesh.visible = false; mesh.add(body, blades); this.game.scene.add(mesh);
-    this.plane = { mesh, blades, hubs: P.hubs, spin: 0 };
+    body.castShadow = true; mesh.visible = body.visible = blades.visible = false; mesh.add(body, blades); this.game.scene.add(mesh);
+    modelFile('cargo').then((D) => {
+      if (!D) return;
+      pl.M = modelShape(D, { body: [(n, far) => !far && !n.startsWith('prop')], far: [(n, far) => far], blades: [(n) => n.startsWith('prop'), HUBS[1], true] });
+      body.geometry = pl.M.body; blades.geometry = pl.M.blades; body.material = blades.material = modelPaint('cargo', D, low(this.game)); body.visible = blades.visible = true;
+    });
   }
 
   // a car lets go of the plane: under its parachute until it stands on the ground
   _release(pl) {
-    const car = new Car(this.game, pl.team, pl.kind), [hw, hl] = car.S.half, geo = chuteGeo(hw * 0.8, hl * 0.7, 7);
-    const chute = new THREE.Group(), cloth = new THREE.Mesh(geo.cloth, PAINT), lines = new THREE.LineSegments(geo.lines, LINE);
-    cloth.castShadow = true; chute.add(cloth, lines); chute.visible = false; this.game.scene.add(chute);
+    const car = new Car(this.game, pl.team, pl.kind), [hw, hl] = car.S.half, chute = new THREE.Group(), cloth = new THREE.Mesh(EMPTY), lines = new THREE.LineSegments(chuteLines(hw * 0.8, hl * 0.7, 7), LINE);
+    modelFile('chute').then((D) => { if (D) { cloth.geometry = modelShape(D, { cloth: [(n, far) => far === low(this.game)] }).cloth; cloth.material = modelPaint('chute', D, low(this.game)); } });
+    cloth.castShadow = true; chute.add(lines, cloth); chute.visible = false; this.game.scene.add(chute);
     car.yaw = Math.atan2(-pl.dir.x, -pl.dir.z); car.pos.copy(pl.mesh.position); car.pos.y -= 3;
     this.falling.push({ car, chute, at: pl.at, vy: -1, vx: pl.dir.x * 45, vz: pl.dir.z * 45, t: 0, open: 0, owner: pl.owner });
   }
@@ -514,7 +520,7 @@ export class CarDrop {
     this.game.audio.setProps(false, 0);
     panel(null);
   }
-  _fold(f) { this.game.scene.remove(f.chute); for (const o of f.chute.children) o.geometry.dispose(); }
+  _fold(f) { this.game.scene.remove(f.chute); f.chute.children[0].geometry.dispose(); }
 
   update(dt) {
     const g = this.game;
@@ -524,9 +530,11 @@ export class CarDrop {
       pl.t += 78 * dt;
       const m = pl.mesh.position.set(pl.at.x + pl.dir.x * pl.t, pl.alt + Math.max(0, pl.t) * 0.06, pl.at.z + pl.dir.z * pl.t);
       pl.spin += dt * 38;
-      for (let i = 0; i < 4; i++) pl.blades.setMatrixAt(i, _m.makeRotationZ(pl.spin + i).setPosition(...pl.hubs[i]));
+      const away = m.distanceTo(g.camera.position), f = away > (low(g) ? 140 : 300);
+      for (let i = 0; i < 4; i++) pl.blades.setMatrixAt(i, _m.makeRotationZ(pl.spin + i).setPosition(...HUBS[i]));
       pl.blades.instanceMatrix.needsUpdate = true;
-      g.audio.setProps(true, m.distanceTo(g.camera.position));
+      if (pl.M) { pl.body.geometry = f ? pl.M.far : pl.M.body; pl.blades.visible = !f; }
+      g.audio.setProps(true, away);
       if (!pl.done && pl.t > -34) { pl.done = true; this._release(pl); }
       if (pl.t > 900) { pl.mesh.visible = false; g.audio.setProps(false, 0); }
     }
@@ -536,7 +544,7 @@ export class CarDrop {
       if (f.landed) {
         // the empty parachute sinks beside the car
         const k = Math.min(1, f.t / 2.6), up = Math.max(0.06, 1 - k * 1.1);
-        f.chute.position.x += dt * 1.9 * (1 - k); f.chute.position.y = f.at.y + 0.1 + (f.h - f.at.y) * up * (1 - k * 0.5); f.chute.scale.set(1 + k * 0.12, up * 0.6 + 0.02, 1 + k * 0.12); f.chute.children[1].visible = false;
+        f.chute.position.x += dt * 1.9 * (1 - k); f.chute.position.y = f.at.y + 0.1 + (f.h - f.at.y) * up * (1 - k * 0.5); f.chute.scale.set(1 + k * 0.12, up * 0.6 + 0.02, 1 + k * 0.12); f.chute.children[0].visible = false;
         if (f.t > 9) { this._fold(f); this.falling.splice(i, 1); }
         continue;
       }
@@ -569,3 +577,10 @@ export class CarDrop {
   }
 }
 const LINE = new THREE.LineBasicMaterial({ color: 0x2c2c24 });
+// the cargo plane's engines, and the parachute's lines down to the load's four corners
+const HUBS = [[-5.05, 2.06, -7.15], [5.05, 2.06, -7.15], [-10.35, 2.2, -7.15], [10.35, 2.2, -7.15]];
+function chuteLines(hx, hz, drop) {
+  const L = [];
+  for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2, x = Math.cos(a) * 4.33, z = Math.sin(a) * 4.33; L.push(x, 0, z, Math.sign(x || 1) * hx, -drop, Math.sign(z || 1) * hz); }
+  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(L, 3)); return o;
+}

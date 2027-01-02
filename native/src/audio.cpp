@@ -1,5 +1,9 @@
 // The game's sounds: the parts of Web Audio it's built from (oscillators, noise, filters, envelopes, echo), mixed here
 #include <SDL.h>
+#define MINIMP3_IMPLEMENTATION
+#define MINIMP3_FLOAT_OUTPUT
+#define MINIMP3_ONLY_MP3
+#include "minimp3.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -360,6 +364,18 @@ FN(aStart) { Args a(rt); LOCK; Node *n = get(a.i(0)); if (!n || n->started) retu
 FN(aStop) { Args a(rt); LOCK; if (Node *n = get(a.i(0))) n->t1 = std::max(now, a.num(1)); return undef(); }
 FN(aLoop) { Args a(rt); LOCK; if (Node *n = get(a.i(0))) { n->loop = a.b(1); n->loopA = a.num(2); n->loopB = a.num(3); } return undef(); }
 FN(aSound) { Args a(rt); auto s = std::make_shared<Sound>(); s->rate = a.i(0); for (unsigned i = 1; i < a.count(); i++) { Bytes b = a.bytes(i); s->ch.emplace_back((float *)b.p, (float *)(b.p + b.n)); } if (s->ch.empty()) return undef(); LOCK; static int k = 1; sounds[k] = s; return num(k++); }
+// an mp3 (the radio voices) as one channel of samples, the sample rate before them; nothing if it isn't one
+FN(aMp3) {
+  Args a(rt); Bytes b = a.bytes(0); std::vector<float> out(1, 0.f); auto dec = std::make_unique<mp3dec_t>(); mp3dec_init(dec.get()); std::vector<float> pcm(MINIMP3_MAX_SAMPLES_PER_FRAME); mp3dec_frame_info_t f;
+  for (size_t at = 0; b.p && at < b.n;) {
+    int n = mp3dec_decode_frame(dec.get(), b.p + at, int(b.n - at), pcm.data(), &f);
+    if (!f.frame_bytes) break;
+    at += f.frame_bytes;
+    if (n) { out[0] = float(f.hz); for (int i = 0; i < n; i++) out.push_back(f.channels == 2 ? (pcm[i * 2] + pcm[i * 2 + 1]) * 0.5f : pcm[i]); }
+  }
+  if (out.size() < 2) return undef();
+  return buffer(rt, out.data(), out.size() * 4);
+}
 FN(aSoundFree) { Args a(rt); LOCK; sounds.erase(a.i(0)); return undef(); }
 FN(aUse) { Args a(rt); LOCK; Node *n = get(a.i(0)); auto s = sounds.find(a.i(1)); if (!n || s == sounds.end()) return undef(); if (n->type == CONV) { n->conv = std::make_unique<Conv>(); n->conv->set(*s->second); } else n->buf = s->second; return undef(); }
 FN(aCurve) { Args a(rt); Bytes b = a.bytes(1); LOCK; if (Node *n = get(a.i(0))) n->curve.assign((float *)b.p, (float *)(b.p + b.n)); return undef(); }
@@ -384,7 +400,7 @@ FN(aDone) {  // the ones that ended, as text
 void installAudio(vm::Runtime &rt) {
   Api n(rt, "__n");
 #define A(f) n.fn(#f, f);
-  A(aOpen) A(aRate) A(aTime) A(aRun) A(aNode) A(aFree) A(aLink) A(aCut) A(aSub) A(aStart) A(aStop) A(aLoop) A(aSound) A(aSoundFree) A(aUse) A(aCurve) A(pSet) A(pGet) A(pEv) A(pCancel) A(aDone) A(aStats)
+  A(aOpen) A(aRate) A(aTime) A(aRun) A(aNode) A(aFree) A(aLink) A(aCut) A(aSub) A(aStart) A(aStop) A(aLoop) A(aSound) A(aMp3) A(aSoundFree) A(aUse) A(aCurve) A(pSet) A(pGet) A(pEv) A(pCancel) A(aDone) A(aStats)
 #undef A
 }
 void audioReset() { if (dev) SDL_PauseAudioDevice(dev, 1); LOCK; nodes.clear(); sounds.clear(); done.clear(); dest = 0; }

@@ -275,8 +275,8 @@ branch**, pick this branch and the **/ (root)** folder, and save. The game then 
 **CAREER MODE** on the main menu is a story campaign for each kind of battle: infantry, tanks, aviation and
 naval. Each one runs from the First World War through the Second and the Cold War to the present day, in four chapters. A
 mission picks its own battle, map, armies and weather, puts you in your seat and plays out a script: radio
-calls (read aloud if you switch RADIO VOICE on, in the device's own natural voices: never the novelty voices some
-devices carry, and a downloaded "Enhanced" or "Premium" voice first when there is one), objectives, waves, and the crew or section fighting beside
+calls (spoken by recorded voices over the radio, each speaker with a voice of their own; RADIO VOICE switches them
+off), objectives, waves, and the crew or section fighting beside
 you. Finishing a mission opens the next one and pays research points, silver and gold into the RESEARCH
 screen, with up to three stars for how well it went. Fail a mission and the next try at it goes a little easier on you,
 each time, up to four times; win it and it goes back to normal.
@@ -1118,6 +1118,9 @@ The real 3D models, converted and slimmed for the game:
 - **The fire**: "Fire v001" by Achisan, a free model on CGTrader (model #2336673), under CGTrader's Royalty Free
   License. Changed for the game: simplified from about 62,000 triangles to 3,200, given a flame shader and sized by
   the damage.
+- **Furniture and wall photos**: sofas, chairs, tables, cupboards, kitchen things and other objects in the rooms, and the
+  photos of plaster, brick and floors, from Poly Haven (https://polyhaven.com), public domain (CC0 1.0). Changed for the
+  game: slimmed down, their colours and shade baked onto one picture. The shop goods and their brands are our own.
 - **The explosions** are our own: a simulation of burning gas, soot and thrown-up earth (`tools/blasts/sim.py`).
 
 The sounds (`sounds/sfx.wav`) are real recordings, cut, mixed and packed for the game by `tools/make-sounds.py`. All of
@@ -1125,9 +1128,6 @@ them may be used in a game that is sold:
 
 - **Guns, reloading, and the guns inside the blasts and cannon**: the Free Firearm Sound Library by Ben Jaszczak and
   others (https://github.com/buddingmonkey/FreeFirearmsSFXLibrary), public domain (CC0 1.0).
-- **Furniture and wall photos**: sofas, chairs, tables, cupboards, kitchen things and other objects in the rooms, and the
-  photos of plaster, brick and floors, from Poly Haven (https://polyhaven.com), public domain (CC0 1.0). Changed for the
-  game: slimmed down, their colours and shade baked onto one picture. The shop goods and their brands are our own.
 - **Bangs, falling rock, thunder**: "25 CC0 bang / firework SFX", "75 CC0 breaking / falling / hit SFX" and "100 CC0 SFX
   #2" by rubberduck on OpenGameArt, from https://github.com/Robj1925/free-sfx-library, public domain (CC0 1.0).
 - **Steps, brass, metal hits, car engine, rain, wind, waterfall (in the jets' roar)**: the Oculus Audio Pack by Meta
@@ -1136,6 +1136,11 @@ them may be used in a game that is sold:
 - **Helicopters**: recordings by bwav, senorstudy and Spankous on Freesound (CC0), from the ESC-10 part of ESC-50 by
   Karol J. Piczak (https://github.com/karolpiczak/ESC-50), under the Creative Commons Attribution 3.0 licence
   (https://creativecommons.org/licenses/by/3.0/). Changed for the game: filtered and made to loop.
+- **Voices** (`sounds/voice`, made by `tools/voices`): nobody's real voice. Spoken by Chatterbox Turbo by Resemble AI
+  (https://github.com/resemble-ai/chatterbox), MIT licence, in voices invented by Kokoro-82M
+  (https://huggingface.co/hexgrad/Kokoro-82M), Apache 2.0 licence, then put through a radio. They carry Chatterbox's
+  inaudible "made by AI" watermark. The C++ version reads them with minimp3 (https://github.com/lieff/minimp3), public
+  domain (CC0 1.0).
 
 The paint of those three (panel lines, rivets, scratches, chips, rain streaks, camouflage) is made in Blender for this
 game too (`tools/blender/paint_bake.py`, `paint_art.py`), and so are the gloved hands (`hand.py`, `hand_bake.py`) and the

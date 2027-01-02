@@ -5,7 +5,7 @@
 import base64, io, json, math, os, sys, time
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import kit, fleet, paint, era
+import kit, fleet, paint, era, cars
 from scipy import ndimage
 
 def weld(K):

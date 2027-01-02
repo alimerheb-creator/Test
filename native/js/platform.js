@@ -579,13 +579,15 @@
   }
   class AudioBufferSource extends Source {
     constructor(c) { super(c, 2); par(this, 'playbackRate', 'detune'); this._loop = false; this._a = 0; this._b = 0; }
-    get buffer() { return this._buf || null; } set buffer(b) { this._buf = b; if (b) n.aUse(this._i, b._sound()); }
+    get buffer() { return this._buf || null; } set buffer(b) { this._buf = b; if (b) { n.aUse(this._i, b._sound()); if (b._once) { n.aSoundFree(b._n); b._n = 0; } } }
     _setLoop() { n.aLoop(this._i, this._loop, this._a, this._b); }
     get loop() { return this._loop; } set loop(v) { this._loop = !!v; this._setLoop(); }
     get loopStart() { return this._a; } set loopStart(v) { this._a = v; this._setLoop(); }
     get loopEnd() { return this._b; } set loopEnd(v) { this._b = v; this._setLoop(); }
   }
   class AudioBuffer { constructor(ch, len, rate) { this.numberOfChannels = ch; this.length = len; this.sampleRate = rate; this.duration = len / rate; this._d = []; for (let i = 0; i < ch; i++) this._d.push(new Float32Array(len)); this._n = 0; } getChannelData(i) { this._n = 0; return this._d[i]; } copyToChannel(s, i, at = 0) { this._d[i].set(s, at); this._n = 0; } _sound() { return this._n || (this._n = n.aSound(this.sampleRate, ...this._d)); } }
+  // (an mp3 is a voice line, played once: only the sound playing it keeps its samples)
+  const mp3 = (b) => { const q = n.aMp3(b); if (!q) return null; const f = new Float32Array(q), a = new AudioBuffer(0, f.length - 1, f[0]); a.numberOfChannels = 1; a._d.push(f.subarray(1)); a._once = true; return a; };
   const wav = (b) => {
     const v = new DataView(b), tag = (o) => String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3));
     if (b.byteLength < 44 || tag(0) !== 'RIFF') return null;
@@ -614,7 +616,7 @@
     createDelay() { return par(new AudioNode(this, 8), 'delayTime'); }
     createAnalyser() { const c = new AudioNode(this, 10); c.fftSize = 2048; c.frequencyBinCount = 1024; c.getByteFrequencyData = (a) => a.fill(0); c.getFloatTimeDomainData = (a) => a.fill(0); return c; }
     createBuffer(c, l, r) { return new AudioBuffer(c, l, r); }
-    decodeAudioData(b, ok, no) { const a = wav(b); if (a) { if (ok) ok(a); return Promise.resolve(a); } const e = new Error('Unable to decode audio data'); if (no) no(e); return Promise.reject(e); }
+    decodeAudioData(b, ok, no) { const a = wav(b) || mp3(b); if (a) { if (ok) ok(a); return Promise.resolve(a); } const e = new Error('Unable to decode audio data'); if (no) no(e); return Promise.reject(e); }
   };
 
   // ---- from C++: the mouse, keys and window
