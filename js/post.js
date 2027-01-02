@@ -172,13 +172,16 @@ const COMPOSITE = `uniform sampler2D tScene; uniform sampler2D tSSR; uniform boo
   float rnd(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   void main(){
     vec2 uv = vUv;
-    // heat haze: the picture shimmers in the hot air round jet exhausts and explosions
+    // heat haze: the picture shimmers in the hot air round jet exhausts and explosions; a blast's shock wave (w below 0)
+    // is a thin ring of squeezed air that bends the picture as it races outward
     vec2 hOff = vec2(0.0);
     for (int i = 0; i < 8; i++) {
       if (i >= heatN) break;
       vec4 h = heat[i];
       vec2 d = uv - h.xy; d.x *= aspect;
-      float f = 1.0 - smoothstep(h.z * 0.25, h.z, length(d));
+      float l = length(d);
+      if (h.w < 0.0) { float q = (l - h.z) / (h.z * 0.1 + 0.006); hOff += d / max(l, 1e-4) * exp(-q * q) * h.w * 3.2; continue; }
+      float f = 1.0 - smoothstep(h.z * 0.25, h.z, l);
       if (f > 0.0) hOff += vec2(sin(uv.y * 170.0 + time * 13.0 + float(i) * 1.7), cos(uv.x * 150.0 - time * 11.0 + float(i))) * f * h.w;
     }
     uv += hOff * 0.0032;

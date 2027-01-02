@@ -212,8 +212,8 @@ branch**, pick this branch and the **/ (root)** folder, and save. The game then 
   buildings with window frames and sills, glass that reflects the sky, mullions, shutters, string courses,
   cornices and coping, a darker plinth, dressed stone at the corners, iron balconies, downpipes and air
   conditioners, water tanks and aerials on the roofs (all of it goes with the wall it is on); explosions with a
-  rendered fireball (a filmed explosion: the flash, the fire rolling up and darkening into a cloud of smoke that
-  rises off it, about 10 m across for a shell and three times that for a 2,000 lb bomb), a ring of dust blown out
+  simulated fireball (burning gas that swells, rolls up and darkens into a cloud of soot, lit by the sun and the sky of the
+  moment, jets of earth shot out of the ground; about 10 m across for a shell and three times that for a 2,000 lb bomb), a ring of dust blown out
   along the ground, sparks and embers, a column of smoke that hangs for a while and a scorch mark left behind, and
   broken lumps of masonry or earth flying out trailing dust; fires: a burning flame, hot yellow at its root and dark
   red at its tips, its tongues each leaping up and sinking back on their own and bending in the draught, the tips
@@ -479,7 +479,8 @@ picking a card installs and switches it on for you and restarts on its map. Avia
   Ukrainian Air Force's digital camouflage instead, squares of three blue-greys over a pale belly, with a blue "24"
   on the nose and no stars; the Flankers have their engines wide apart under a broad flat body, the long spine behind the
   cockpit and the fins on booms outboard of the engines, the MiG-29 its fins canted out. Every one of them, and
-  the AH-1Z, Ka-52 and Mi-8AMTSH helicopters, is a real 3D model made for this game in Blender (`tools/planes`):
+  the AH-1Z, Ka-52, Mi-8AMTSH and both Little Bird helicopters, and the 48 planes, drones and missiles of the
+  campaign (from the Sopwith Camel to the F-117), is a real 3D model made for this game in Blender (`tools/planes`):
   panel lines, rivets, wear, soot, moving flaps, doors and turrets, and a one-piece version far away. The **F-35A, F-22A, Su-57 and B-2A
   are stealthy**: enemy missiles lock on to them slower and only from closer. **Radar missiles** (AIM-120, R-77)
   reach about twice as far as heat seekers and fall for flares less often; **guided bombs** (JDAM, KAB) glide
@@ -1117,9 +1118,7 @@ The real 3D models, converted and slimmed for the game:
 - **The fire**: "Fire v001" by Achisan, a free model on CGTrader (model #2336673), under CGTrader's Royalty Free
   License. Changed for the game: simplified from about 62,000 triangles to 3,200, given a flame shader and sized by
   the damage.
-- **The explosion**: "Real-time Explosion" by HuyKhoi2407 (Huy Khoi), free on CGTrader (under its Royalty Free
-  License) and on Superhive (formerly Blender Market): an explosion rendered in Blender in 120 frames. Changed for the
-  game: cropped, and 43 of its frames packed into one sheet.
+- **The explosions** are our own: a simulation of burning gas, soot and thrown-up earth (`tools/blasts/sim.py`).
 
 The sounds (`sounds/sfx.wav`) are real recordings, cut, mixed and packed for the game by `tools/make-sounds.py`. All of
 them may be used in a game that is sold:

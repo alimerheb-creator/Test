@@ -229,7 +229,8 @@ class Kit:
         """at: where it sits, and the same one again at other engines. d: which way it turns, seen from behind (1: to the left).
         w: how wide a blade is (of r), pitch: how far a turn takes it (of its size across), hub: the spinner's radius and length"""
         for x, y, z in at:
-            if hub: R, l = hub; q = [(-l, 0), (-l * .93, R * .28), (-l * .75, R * .56), (-l * .5, R * .8), (-l * .2, R * .96), (0, R), (back, R), (back + .01, 0)]; s.turn((x, y, z), q, 18, paint=spin or 'dark', name='spin', k=.9)
+            if hub == 'small': s.turn((x, y, z), [(-.13, 0), (-.125, .035), (-.08, .04), (-.075, .1), (-.06, .105), (.06, .105), (.1, .06), (.3, .05)], 14, paint='steel', name='spin')
+            elif hub: R, l = hub; q = [(-l, 0), (-l * .93, R * .28), (-l * .75, R * .56), (-l * .5, R * .8), (-l * .2, R * .96), (0, R), (back, R), (back + .01, 0)]; s.turn((x, y, z), q, 18, paint=spin or 'dark', name='spin', k=.9)
             else: s.turn((x, y, z), [(-.42, 0), (-.41, .05), (-.3, .07), (-.28, .11), (-.12, .13), (-.1, .17), (.1, .17), (.12, .1), (.3, .1)], 14, paint='steel', name='spin')
         s.hinges['prop:' + id] = dict(hinge=at[0], dir=[0, 0, 1], at=[list(q) for q in at], r=r, n=n, turn=d)
         if s.L: return

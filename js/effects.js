@@ -1,8 +1,21 @@
 // Particles, tracers, debris chunks, flash lights and camera shake.
 import * as THREE from 'three';
 import { rand, clamp } from './util.js';
-import { EXPLOSION, FIRE } from './explosion.js';
+import { FIRE } from './explosion.js';
+import { BLAST } from './blast.js';
+import { SUN_DIR } from './world.js';
 
+// The light that explosions and smoke are lit by: the sun (which way it is from the camera, its colour) and the sky
+const LIGHT = { uSunV: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uSkyC: { value: new THREE.Color(0.5, 0.5, 0.5) }, uTint: { value: new THREE.Color(1, 1, 1) } };
+// a picture from blast.js; half its size on the lower settings
+function picture(url, half, setup) {
+  const t = new THREE.Texture(), im = new Image(); setup(t);
+  im.onload = () => {
+    let src = im; if (half) { src = document.createElement('canvas'); src.width = im.width >> 1; src.height = im.height >> 1; src.getContext('2d').drawImage(im, 0, 0, src.width, src.height); }
+    t.image = src; t.needsUpdate = true;
+  };
+  im.src = url; return t;
+}
 const _c = new THREE.Color(), _up = new THREE.Vector3(0, 1, 0), _qa = new THREE.Quaternion();
 const _fwdZ = new THREE.Vector3(0, 0, 1), _hv = new THREE.Vector3(), _hc = new THREE.Color();
 const _hash = (x, y, z) => { const v = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453; return v - Math.floor(v); };
@@ -124,8 +137,9 @@ function scorchTexture() {
 }
 
 export class ParticleSystem {
-  constructor(scene, max, additive, map) {
-    this.max = max;
+  // lit: map holds four lumps of smoke (blast.js), lit from where the sun is
+  constructor(scene, max, additive, map, lit = false) {
+    this.max = max; this.lit = lit;
     this.count = 0;
     this.px = new Float32Array(max * 3);
     this.v = new Float32Array(max * 3);
@@ -152,26 +166,29 @@ export class ParticleSystem {
     geo.setDrawRange(0, 0);
     this.uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { scale: { value: 600 } }]);
     this.uniforms.map = { value: map };
+    if (lit) Object.assign(this.uniforms, LIGHT);
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
-      vertexShader: `attribute float size; attribute float angle; attribute vec4 pcolor; varying vec4 vColor; varying float vAngle; uniform float scale;
+      vertexShader: `attribute float size; attribute float angle; attribute vec4 pcolor; varying vec4 vColor; varying float vAngle; uniform float scale;${lit ? ' varying vec2 vCell; varying vec2 vSun; uniform vec3 uSunV;' : ''}
         #include <fog_pars_vertex>
         void main(){
           vColor = pcolor;
-          vAngle = angle;
+          ${lit ? 'float four = floor(angle / 1000.0); vAngle = angle - four * 1000.0; vCell = vec2(mod(four, 2.0), floor(four * 0.5)) * 0.5; vec2 l2 = vec2(uSunV.x, -uSunV.y); float cA = cos(vAngle), sA = sin(vAngle); vSun = vec2(l2.x * cA - l2.y * sA, l2.x * sA + l2.y * cA);' : 'vAngle = angle;'}
           vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
           gl_PointSize = size * scale / max(0.1, -mvPosition.z);
           gl_Position = projectionMatrix * mvPosition;
           #include <fog_vertex>
         }`,
-      fragmentShader: `varying vec4 vColor; varying float vAngle; uniform sampler2D map;
+      fragmentShader: `varying vec4 vColor; varying float vAngle; uniform sampler2D map;${lit ? ' varying vec2 vCell; varying vec2 vSun; uniform vec3 uTint;' : ''}
         #include <fog_pars_fragment>
         void main(){
           vec2 c = gl_PointCoord - 0.5;
           float cs = cos(vAngle), sn = sin(vAngle);
           vec2 r = vec2(c.x * cs - c.y * sn, c.x * sn + c.y * cs) + 0.5;
-          vec4 t = texture2D(map, clamp(r, 0.0, 1.0));
-          gl_FragColor = vec4(vColor.rgb * t.rgb, vColor.a * t.a);
+          ${lit ? `vec4 t = texture2D(map, vCell + clamp(r, 0.01, 0.99) * 0.5);
+          float l = 0.95 - 1.5 * ((t.r - 0.55) * vSun.y + (t.g - 0.5) * 1.3 * vSun.x);
+          gl_FragColor = vec4(vColor.rgb * clamp(l, 0.3, 1.9) * uTint, vColor.a * t.a);` : `vec4 t = texture2D(map, clamp(r, 0.0, 1.0));
+          gl_FragColor = vec4(vColor.rgb * t.rgb, vColor.a * t.a);`}
           if (gl_FragColor.a < 0.003) discard;
           #include <fog_fragment>
           #include <colorspace_fragment>
@@ -198,7 +215,7 @@ export class ParticleSystem {
     _c.set(color);
     this.rgb[i * 3] = _c.r; this.rgb[i * 3 + 1] = _c.g; this.rgb[i * 3 + 2] = _c.b;
     this.a0[i] = alpha; this.grav[i] = gravity; this.drag[i] = drag;
-    this.ang0[i] = Math.random() * 6.283;
+    this.ang0[i] = Math.random() * 6.283 + (this.lit ? 1000 * Math.floor(Math.random() * 4) + 12 : 0);
     this.spin[i] = (Math.random() - 0.5) * 1.6;
   }
 
@@ -251,50 +268,53 @@ export class ParticleSystem {
   clear() { this.count = 0; this.points.geometry.setDrawRange(0, 0); }
 }
 
-// ---------------------------------------------------------------- explosions: the rendered fireball
-// Each explosion plays the rendered film on a quad that faces you with the world's up kept up (straight up the
-// screen when you look down on it), drawn a little toward you so the ground cuts less of it; consecutive frames are
-// blended so it runs smoothly. How big and how long follow the blast: scale 1 is about 10 m across and plays for
-// 3 seconds, a 2,000 lb bomb three times the size. All of them in one draw.
-const BOOM_VS = `attribute vec3 iPos; attribute vec2 iSize; attribute vec2 iFrame;
-  uniform vec2 uQuad; uniform vec2 uOrigin; uniform vec4 uCell; uniform vec2 uAtlas; uniform float uCols;
-  varying vec2 vUv0; varying vec2 vUv1; varying float vMix; varying float vAlpha;
+// ---------------------------------------------------------------- explosions: the simulated blast
+// Each explosion plays the film of a simulated blast (blast.js) on a quad that faces you with the world's up kept up
+// (straight up the screen when you look down on it), drawn a little toward you so the ground cuts less of it. The film
+// holds no colours but how the light falls on the soot and earth and how hot they glow, so a blast is lit by the sun and
+// the sky of the moment. Consecutive frames are blended; scale 1 is about 10 m across. When the film is over its smoke
+// drifts up, spreads and thins out. All of one kind in one draw.
+const BOOM_VS = `attribute vec3 iPos; attribute vec2 iSize; attribute vec2 iFrame; attribute vec4 iBox;
+  uniform vec2 uQuad; uniform vec2 uOrigin; uniform vec2 uGrid;
+  varying vec2 vUv0; varying vec2 vUv1; varying float vMix; varying float vAlpha; varying float vFlip; varying float vLow;
   #include <fog_pars_vertex>
-  vec2 cellUv(float f, vec2 uv) {
-    vec2 c = vec2(mod(f, uCols), floor(f / uCols));
-    vec2 px = c * uCell.xy + uCell.z + vec2(uv.x, 1.0 - uv.y) * uCell.zw;
-    return vec2(px.x / uAtlas.x, 1.0 - px.y / uAtlas.y);
-  }
+  vec2 cellUv(float f, vec2 uv) { return vec2((mod(f, uGrid.x) + uv.x) / uGrid.x, 1.0 - (floor(f / uGrid.x) + 1.0 - uv.y) / uGrid.y); }
   void main() {
     vec4 mvPosition = modelViewMatrix * vec4(iPos, 1.0);
     vec2 up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xy;
     float l = length(up);
     up = normalize(mix(vec2(0.0, 1.0), up / max(l, 1e-4), smoothstep(0.08, 0.35, l)));
     vec2 right = vec2(up.y, -up.x);
-    vec2 c = (uv - uOrigin) * uQuad * iSize.x;
+    vec2 at = mix(iBox.xy, iBox.zw, uv), c = (vec2(iFrame.y > 0.0 ? at.x : 1.0 - at.x, at.y) - uOrigin) * uQuad * iSize.x;
     mvPosition.xy += right * c.x + up * c.y;
-    mvPosition.z += 0.3 * uQuad.x * iSize.x;
+    mvPosition.z += min(0.2 * uQuad.x * iSize.x, 0.5 * max(0.0, -mvPosition.z - 1.0));
     gl_Position = projectionMatrix * mvPosition;
     float f0 = floor(iFrame.x);
-    vMix = iFrame.x - f0;
-    vUv0 = cellUv(f0, uv); vUv1 = cellUv(f0 + 1.0, uv);
-    vAlpha = iSize.y;
+    vMix = iFrame.x - f0; vFlip = iFrame.y;
+    vUv0 = cellUv(f0, at); vUv1 = cellUv(f0 + 1.0, at);
+    vAlpha = iSize.y; vLow = uOrigin.y > 0.0 ? 1.0 : at.y;
     #include <fog_vertex>
   }`;
-const BOOM_FS = `uniform sampler2D map; varying vec2 vUv0; varying vec2 vUv1; varying float vMix; varying float vAlpha;
+const BOOM_FS = `uniform sampler2D map; uniform vec3 uSunV; uniform vec3 uSunC; uniform vec3 uSkyC; uniform vec3 uSoot;
+  varying vec2 vUv0; varying vec2 vUv1; varying float vMix; varying float vAlpha; varying float vFlip; varying float vLow;
   #include <fog_pars_fragment>
   void main() {
     vec4 t = mix(texture2D(map, vUv0), texture2D(map, vUv1), vMix);
-    // (the hottest of the fire glows a little brighter than the picture)
-    float lum = dot(t.rgb, vec3(0.3, 0.55, 0.15));
-    gl_FragColor = vec4(t.rgb * (1.0 + 0.9 * smoothstep(0.45, 0.95, lum)), t.a * vAlpha);
-    if (gl_FragColor.a < 0.004) discard;
+    // (its foot fades into the ground instead of ending in a line)
+    float a = t.a * vAlpha * max(smoothstep(0.0, 0.1, vLow), smoothstep(0.25, 0.6, t.b) * smoothstep(0.0, 0.03, vLow));
+    if (a < 0.004) discard;
+    float side = clamp(0.5 - (t.g - 0.5) * 1.7 * sign(uSunV.x) * vFlip, 0.0, 1.0);
+    float sun = t.r * max(uSunV.y, 0.0) * 1.1 + side * abs(uSunV.x) * 0.9 + max(uSunV.z, 0.0) * 0.5 + (1.0 - t.a) * max(-uSunV.z, 0.0);
+    gl_FragColor = vec4(uSoot * (uSunC * sun + uSkyC * (0.5 + 0.7 * t.r)), a);
     #include <fog_fragment>
+    // the glow: dull red, orange, yellow, white as it gets hotter
+    float h = t.b * 1.3;
+    gl_FragColor.rgb += vec3(pow(h, 1.5) * 4.2, pow(h, 3.0) * 1.9, pow(h, 5.5) * 0.65) * smoothstep(0.02, 0.2, a) / max(t.a, 0.06);
     #include <colorspace_fragment>
   }`;
 class Booms {
-  constructor(scene) {
-    const E = EXPLOSION, max = 24;
+  constructor(scene, E, soot, half) {
+    const max = 20;
     this.max = max; this.list = [];
     const geo = new THREE.InstancedBufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0], 3));
@@ -303,54 +323,50 @@ class Booms {
     this.iPos = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
     this.iSize = new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2).setUsage(THREE.DynamicDrawUsage);
     this.iFrame = new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2).setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute('iPos', this.iPos); geo.setAttribute('iSize', this.iSize); geo.setAttribute('iFrame', this.iFrame);
+    this.iBox = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage); this.box = E.box;
+    geo.setAttribute('iBox', this.iBox); geo.setAttribute('iPos', this.iPos); geo.setAttribute('iSize', this.iSize); geo.setAttribute('iFrame', this.iFrame);
     geo.instanceCount = 0;
-    const map = new THREE.TextureLoader().load(E.tex);
-    map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = 2;
     const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      uQuad: { value: new THREE.Vector2(...E.size) }, uOrigin: { value: new THREE.Vector2(...E.origin) },
-      uCell: { value: new THREE.Vector4(E.cell[0], E.cell[1], E.pad, 0) }, uAtlas: { value: new THREE.Vector2(...E.atlas) }, uCols: { value: E.cols },
+      uQuad: { value: new THREE.Vector2(...E.size) }, uOrigin: { value: new THREE.Vector2(...E.origin) }, uGrid: { value: new THREE.Vector2(E.cols, E.rows) }, uSoot: { value: new THREE.Color(...soot) },
     }]);
-    uniforms.uCell.value.w = E.content[1];
-    uniforms.uCell.value.z = E.pad;
-    // (uCell: the cell's width and height, its margin, the frame's height; the frame's width is the cell less both margins)
-    uniforms.map = { value: map };
-    this.mat = new THREE.ShaderMaterial({ uniforms, vertexShader: BOOM_VS.replace('uCell.zw', 'vec2(uCell.x - 2.0 * uCell.z, uCell.w)'), fragmentShader: BOOM_FS,
-      transparent: true, depthWrite: false, fog: true });
+    Object.assign(uniforms, LIGHT); uniforms.map = { value: picture(E.tex, half, (t) => { t.anisotropy = 2; }) };
+    this.mat = new THREE.ShaderMaterial({ uniforms, vertexShader: BOOM_VS, fragmentShader: BOOM_FS, transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide });
     this.mesh = new THREE.Mesh(geo, this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
     scene.add(this.mesh);
-    // the film's own time for each cell, and the frame to show at a time t (seconds into the 120-frame film)
-    this.frames = E.frames.map((f) => (f - 1) / E.fps);
-    this.end = this.frames[this.frames.length - 1];
+    this.frames = E.times;
+    this.end = E.times[E.times.length - 1];
   }
 
-  add(x, y, z, scale) {
+  // after: called when its fire is out, to leave smoke behind
+  add(x, y, z, scale, after = null) {
     if (this.list.length >= this.max) this.list.shift();
     const s = Math.max(0.15, scale);
-    // (bigger blasts burn a little longer; the whole film is 5 s, played faster)
-    this.list.push({ x, y, z, s, t: 0, dur: 3 * (0.85 + 0.15 * Math.min(s, 3)) });
+    // (a bigger blast rolls up more slowly; then its smoke hangs on for a few seconds)
+    this.list.push({ x, y, z, s, t: 0, rate: 1.15 * Math.pow(Math.max(s, 0.4), -0.35), flip: Math.random() < 0.5 ? 1 : -1, after });
   }
 
   update(dt) {
-    const L = this.list, F = this.frames;
-    for (let i = L.length - 1; i >= 0; i--) if ((L[i].t += dt) >= L[i].dur) L.splice(i, 1);
-    const P = this.iPos.array, S = this.iSize.array, R = this.iFrame.array;
+    const L = this.list, F = this.frames, E = this.end, DRIFT = 3.2;
+    for (let i = L.length - 1; i >= 0; i--) { const b = L[i]; if ((b.t += dt * b.rate) >= E + DRIFT) L.splice(i, 1); else if (b.after && b.t > E * 0.62) { b.after(b); b.after = null; } }
+    const P = this.iPos.array, S = this.iSize.array, R = this.iFrame.array, B = this.iBox.array;
     for (let i = 0; i < L.length; i++) {
-      const b = L[i], u = b.t / b.dur, ft = u * this.end;
+      const b = L[i], over = Math.max(0, b.t - E) / DRIFT, ft = Math.min(b.t, E);
       let k = 0;
       while (k < F.length - 2 && F[k + 1] <= ft) k++;
       const f = k + clamp((ft - F[k]) / (F[k + 1] - F[k]), 0, 1);
-      P[i * 3] = b.x; P[i * 3 + 1] = b.y; P[i * 3 + 2] = b.z;
-      S[i * 2] = b.s; S[i * 2 + 1] = Math.min(1, b.t / 0.03) * (1 - Math.max(0, (u - 0.8) / 0.2));
-      R[i * 2] = Math.min(f, F.length - 1.001);
+      P[i * 3] = b.x; P[i * 3 + 1] = b.y + over * 1.6 * b.s; P[i * 3 + 2] = b.z;
+      S[i * 2] = b.s * (1 + 0.22 * over); S[i * 2 + 1] = 1 - clamp((b.t - E * 0.72) / (E * 0.28 + DRIFT), 0, 1);
+      // (only the part of the picture that holds anything)
+      const p = this.box[k], q = this.box[k + 1]; B[i * 4] = Math.min(p[0], q[0]); B[i * 4 + 1] = Math.min(p[1], q[1]); B[i * 4 + 2] = Math.max(p[2], q[2]); B[i * 4 + 3] = Math.max(p[3], q[3]);
+      R[i * 2] = Math.min(f, F.length - 1.001); R[i * 2 + 1] = b.flip;
     }
     const g = this.mesh.geometry;
+    this.mesh.visible = L.length > 0;
     if (!L.length && !g.instanceCount) return;
     g.instanceCount = L.length;
-    this.iPos.needsUpdate = true; this.iSize.needsUpdate = true; this.iFrame.needsUpdate = true;
+    this.iBox.needsUpdate = true; this.iPos.needsUpdate = true; this.iSize.needsUpdate = true; this.iFrame.needsUpdate = true;
   }
 
   clear() { this.list.length = 0; this.mesh.geometry.instanceCount = 0; }
@@ -513,12 +529,14 @@ export class Effects {
     this.game = game;
     const scene = game.scene;
     const tex = game.world.tex;
-    this.smoke = new ParticleSystem(scene, 2600, false, tex.smoke);
+    const low = game.qualityName && game.qualityName() === 'low';
+    this.smoke = new ParticleSystem(scene, 2600, false, picture(BLAST.puffs, false, (t) => { t.flipY = false; }), true);
     this.fire = new ParticleSystem(scene, 1400, true, tex.glow);
     // billowing flame: the puff shape, glowing
     this.blaze = new ParticleSystem(scene, 900, true, tex.smoke);
     // the rendered explosion, and the fires
-    this.booms = new Booms(scene);
+    this.booms = new Booms(scene, BLAST.ground, [0.2, 0.165, 0.13], low);
+    this.airBooms = new Booms(scene, BLAST.air, [0.13, 0.12, 0.115], false);
     this.flames = new Flames(scene, this);
 
     // Debris chunks
@@ -837,51 +855,42 @@ export class Effects {
   // boiling up out of it and a column that hangs over the spot; on the ground also the blast ring of dust, earth and
   // clods thrown up trailing dirt, and a scorch mark
   explosion(x, y, z, scale = 1) {
-    if (this.heatTimed.length < 12) this.heatTimed.push({ x, y: y + 2 * scale, z, r: 7 * scale, k: 1.4, t: 0.8, d: 0.8 });
+    if (this.heatTimed.length < 12) {
+      const d = 0.2 + 0.06 * scale;
+      this.heatTimed.push({ x, y: y + 3 * scale, z, r: 7 * scale, k: 0.35, t: 1.2, d: 1.2 }, { x, y: y + 0.5, z, r: 24 * Math.sqrt(scale), k: Math.min(1.6, 0.9 * Math.sqrt(scale)), t: d, d, wave: true });
+    }
     const world = this.game.world, sea = world.water;
     if (sea !== null && y < sea + 1.2) { this.splash(x, sea, z, scale); this.flash(x, sea + 1, z, 30 * scale, 20 * scale, 0.12); return; }
     this.flash(x, y + 1, z, 60 * scale, 30 * scale, 0.22);
     const s = scale, k = Math.min(s, 2.5), gy = world.heightAt(x, z), ground = y - gy < 1.5 + s;
-    // (on the ground the fireball rolls up off it: its middle a little above where it hit)
-    this.booms.add(x, ground ? Math.max(y, gy + 1.8 * s) : y, z, s);
-    this.fire.add(x, y + 0.5, z, 0, 0, 0, 0.1, 5 * s, 9 * s, 0xfff0c8, 1);
-    for (let i = 0, n = Math.round(4 * k + 2); i < n; i++) {
-      const a = rand(0, 6.283), u = rand(ground ? 0.1 : -0.9, 1), h = Math.sqrt(1 - u * u), sp = rand(3, 9) * s;
-      const dx = Math.cos(a) * h, dz = Math.sin(a) * h;
-      this.blaze.add(x + dx * 0.5 * s, y + 0.4 + u * 0.5 * s, z + dz * 0.5 * s, dx * sp, u * sp + 1.5 * s, dz * sp,
-        rand(0.3, 0.7) * (0.8 + 0.2 * s), rand(1.6, 2.6) * s, rand(3.5, 5.5) * s, i % 3 === 0 ? 0xffd890 : i % 3 === 1 ? 0xff9238 : 0xd9501a, 0.85, -2, 3.5);
-    }
-    for (let i = 0; i < 16 * s + 6; i++) {
-      this.fire.add(x, y + 0.3, z, rand(-8, 8) * s, rand(1, 10) * s, rand(-8, 8) * s,
-        rand(0.15, 0.35), rand(1.6, 2.8) * s, rand(0.5, 1.2) * s, i % 3 ? 0xffa040 : 0xffe0a0, 1, 0, 4);
-    }
-    for (let i = 0; i < 26 * s; i++) {
-      this.fire.add(x, y + 0.3, z, rand(-22, 22), rand(4, 26), rand(-22, 22), rand(0.4, 1.1), 0.12, 0.05, 0xffd080, 1, 20, 0.5);
+    // (what hangs over the spot when the fire is out)
+    const after = () => {
+      for (let i = 0, n = Math.round(3 + 2.5 * k); i < n; i++) {
+        this.smoke.add(x + rand(-1.8, 1.8) * s, y + rand(ground ? 1.5 : -1.5, ground ? 8 : 3) * s, z + rand(-1.8, 1.8) * s, rand(-0.5, 0.5), rand(0.5, 1.5), rand(-0.5, 0.5),
+          rand(7, 13), rand(3, 4.5) * s, rand(8, 13) * s, i % 2 ? 0x57504a : 0x736a61, 0.34, -0.1, 0.25);
+      }
+      // (a big blast, a bomb, leaves the ground burning for a while, the fire as big as the blast)
+      if (ground && s >= 2) this.fireAt(x + rand(-1, 1), gy, z + rand(-1, 1), Math.min(1.1, 0.24 * s), 6 + 3 * s);
+    };
+    if (ground) this.booms.add(x, gy - 0.6 * s, z, s, after); else this.airBooms.add(x, y, z, s, after);
+    this.blaze.add(x, y + 0.5 * s, z, 0, 0, 0, 0.1, 5 * s, 10 * s, 0xffe2b0, 1);
+    for (let i = 0; i < 22 * k; i++) {
+      this.fire.add(x, y + 0.3, z, rand(-22, 22), rand(ground ? 4 : -18, 26), rand(-22, 22), rand(0.4, 1.1), 0.12, 0.05, 0xffd080, 1, 20, 0.5);
     }
     for (let i = 0; i < 8 * k; i++) {
       this.fire.add(x, y + 0.5, z, rand(-6, 6), rand(3, 12), rand(-6, 6), rand(1.2, 2.6), 0.1, 0.06, 0xff8a3a, 1, 5, 0.8);
-    }
-    for (let i = 0; i < 12 * s + 2; i++) {
-      this.smoke.add(x + rand(-1, 1), y + rand(0, 1.5), z + rand(-1, 1), rand(-3, 3) * s, rand(1, 5) * s, rand(-3, 3) * s,
-        rand(2.5, 5), rand(2, 3.5) * s, rand(6, 10) * s, i % 2 ? 0x3a3530 : 0x57504a, 0.7, -0.4, 0.9);
-    }
-    for (let i = 0; i < 5 * k + 2; i++) {
-      this.smoke.add(x + rand(-1.5, 1.5) * s, y + rand(0.5, 3) * s, z + rand(-1.5, 1.5) * s, rand(-0.6, 0.6), rand(0.8, 2.2), rand(-0.6, 0.6),
-        rand(8, 14), rand(3, 5) * s, rand(9, 15) * s, i % 2 ? 0x4f4943 : 0x6e665e, 0.55, -0.15, 0.25);
     }
     if (!ground) { this.debris(x, y + 0.5, z, 0x3a3632, Math.round(3 * s), 0.25, { burn: s > 1.2 }); return; }
     const dust = 0x9c8f7a;
     for (let i = 0, n = Math.round(14 + 8 * k); i < n; i++) {
       const a = (i / n) * 6.283 + rand(-0.12, 0.12), sp = rand(12, 20) * Math.sqrt(s), ca = Math.cos(a), sa = Math.sin(a);
-      this.smoke.add(x + ca * 0.8, gy + 0.4, z + sa * 0.8, ca * sp, rand(0.3, 1.2), sa * sp, rand(1.4, 2.4), s, rand(3.5, 5) * s, dust, 0.5, -0.2, 3.2);
+      this.smoke.add(x + ca * 1.8 * s, gy + 0.4, z + sa * 1.8 * s, ca * sp, rand(0.3, 1.2), sa * sp, rand(1.4, 2.4), s, rand(3.5, 5) * s, dust, 0.5, -0.2, 3.2);
     }
-    for (let i = 0; i < 22 * s; i++) {
-      this.smoke.add(x, y + 0.3, z, rand(-7, 7), rand(6, 15), rand(-7, 7), rand(0.8, 1.6), rand(0.25, 0.5), rand(0.6, 1.2), 0x6e5a42, 0.9, 16, 0.3);
+    for (let i = 0; i < 16 * k; i++) {
+      this.smoke.add(x, y + 0.3, z, rand(-8, 8), rand(7, 17), rand(-8, 8), rand(0.9, 1.9), rand(0.2, 0.4), rand(0.4, 0.8), 0x5a4834, 0.95, 16, 0.3);
     }
     this.debris(x, y + 0.5, z, 0x4a3d2e, Math.round(5 * k), 0.3, { trail: 0x7a6a55, speed: 1.3 });
     if (this.scorchOn !== false) this.scorch(x, gy, z, 1.4 + 1.5 * s);
-    // a big blast (a bomb) leaves the ground burning for a while, the fire as big as the blast
-    if (s >= 2) this.fireAt(x + rand(-1, 1), gy, z + rand(-1, 1), Math.min(1.1, 0.24 * s), 6 + 3 * s);
   }
 
   // A fire at x, y (its base), z: scale 1 is a 6 m flame (a burning tank about 0.4, a bomber's wreck about 1); it
@@ -947,6 +956,14 @@ export class Effects {
     this.fire.add(x, y, z, 0, 0, 0, 0.06, 0.5, 0.2, 0xffb050, 1);
   }
 
+  // where the sun is from the camera, and how bright it and the sky are
+  _light() {
+    const W = this.game.world, cam = this.game.camera, S = W.sun, H = W.hemi; if (!cam || !S) return;
+    LIGHT.uSunV.value.copy(SUN_DIR).transformDirection(cam.matrixWorldInverse);
+    LIGHT.uSunC.value.copy(S.color).multiplyScalar(S.intensity * 0.42); LIGHT.uSkyC.value.copy(H.color).multiplyScalar(H.intensity * 0.45);
+    const c = LIGHT.uTint.value.copy(S.color), m = Math.max(c.r, c.g, c.b, 0.01); c.multiplyScalar(1 / m).lerp(_c.set(0xffffff), 0.45);
+  }
+
   update(dt) {
     this.time = (this.time || 0) + dt;
     for (let i = this.heatTimed.length - 1; i >= 0; i--) if ((this.heatTimed[i].t -= dt) <= 0) this.heatTimed.splice(i, 1);
@@ -954,7 +971,7 @@ export class Effects {
     this.smoke.update(dt);
     this.fire.update(dt);
     this.blaze.update(dt);
-    this.booms.update(dt);
+    this.booms.update(dt); this.airBooms.update(dt); this._light();
     this.flames.update(dt, this.time);
     this.shake = Math.max(0, this.shake - dt * 2.2);
 
@@ -1031,7 +1048,7 @@ export class Effects {
     this.smoke.clear();
     this.fire.clear();
     this.blaze.clear();
-    this.booms.clear();
+    this.booms.clear(); this.airBooms.clear();
     this.flames.clear();
     this.scorchN = 0;
     this.scorchMesh.count = 0;

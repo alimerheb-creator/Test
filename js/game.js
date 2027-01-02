@@ -630,7 +630,7 @@ export class Game extends Emitter {
     // heat haze: the strongest sources on screen, as screen position, radius and strength
     const E = this.effects, hs = [];
     for (const h of E.heatList) hs.push(h);
-    for (const h of E.heatTimed) hs.push({ x: h.x, y: h.y, z: h.z, r: h.r * (1.2 - h.t / h.d * 0.4), k: h.k * (h.t / h.d) });
+    for (const h of E.heatTimed) hs.push(h.wave ? { x: h.x, y: h.y, z: h.z, r: h.r * (0.12 + 0.88 * (1 - h.t / h.d)), k: -h.k * (h.t / h.d) } : { x: h.x, y: h.y, z: h.z, r: h.r * (1.2 - h.t / h.d * 0.4), k: h.k * (h.t / h.d) });
     const cand = [];
     for (const h of hs) {
       _v.set(h.x, h.y, h.z);
@@ -639,9 +639,9 @@ export class Game extends Emitter {
       _v.project(cam);
       if (_v.z > 1 || Math.abs(_v.x) > 1.4 || Math.abs(_v.y) > 1.4) continue;
       const r = (h.r * cam.projectionMatrix.elements[5] * 0.5) / dist, k = h.k * (1 - dist / 450);
-      if (r > 0.004) cand.push([_v.x * 0.5 + 0.5, _v.y * 0.5 + 0.5, Math.min(r, 0.6), k]);
+      if (r > 0.004) cand.push([_v.x * 0.5 + 0.5, _v.y * 0.5 + 0.5, Math.min(r, k < 0 ? 1.6 : 0.6), k]);
     }
-    cand.sort((a, b) => b[2] * b[3] - a[2] * a[3]);
+    cand.sort((a, b) => b[2] * Math.abs(b[3]) - a[2] * Math.abs(a[3]));
     fx.heat = fx.heat || Array.from({ length: 8 }, () => new THREE.Vector4());
     fx.heatN = Math.min(8, cand.length);
     for (let i = 0; i < fx.heatN; i++) fx.heat[i].set(...cand[i]);

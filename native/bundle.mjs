@@ -27,6 +27,8 @@ const webp = (text) => {
 // the add-ons: their scripts become functions of the program, and their files name them
 const fns = [];
 for (const f of readdirSync(join(root, 'mods'))) {
+  // (the period planes, mods/planes: a file each)
+  if (!f.endsWith('.json')) { mkdirSync(join(files, 'mods', f), { recursive: true }); for (const q of readdirSync(join(root, 'mods', f))) writeFileSync(join(files, 'mods', f, q), webp(readFileSync(join(root, 'mods', f, q), 'utf8'))); continue; }
   const text = webp(readFileSync(join(root, 'mods', f), 'utf8'));
   if (f === 'index.json') { writeFileSync(join(files, 'mods', f), text); continue; }
   const mod = JSON.parse(text);
